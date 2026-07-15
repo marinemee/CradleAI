@@ -196,7 +196,7 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:8000
 
 **DevPost Hackathon** — AI for Good track  
 **Timeline**: 6 days  
-**Team**: [Your names]
+**Team**: ----
 
 ---
 
