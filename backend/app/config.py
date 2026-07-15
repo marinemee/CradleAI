@@ -1,0 +1,37 @@
+"""Application configuration from environment variables"""
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Settings:
+    """App settings - load from .env"""
+    
+    # App
+    APP_NAME = "Cradle AI"
+    DEBUG = os.getenv("DEBUG", "False") == "True"
+    
+    # Database
+    DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./cradle_ai.db")
+    
+    # Gemini API
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    
+    # OpenAI (Whisper fallback)
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+    
+    # File upload
+    UPLOAD_DIR = os.getenv("UPLOAD_DIR", "./uploads")
+    MAX_VIDEO_SIZE_MB = int(os.getenv("MAX_VIDEO_SIZE_MB", "500"))
+    
+    # CORS
+    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")
+    
+    # Processing
+    FRAME_SAMPLE_RATE = int(os.getenv("FRAME_SAMPLE_RATE", "2"))  # Every Nth frame
+    
+    def __post_init__(self):
+        """Ensure upload directory exists"""
+        os.makedirs(self.UPLOAD_DIR, exist_ok=True)
+
+settings = Settings()

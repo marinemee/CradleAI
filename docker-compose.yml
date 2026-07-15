@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DATABASE_URL=sqlite:///./cradle_ai.db
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:8000
+      - DEBUG=False
+    volumes:
+      - ./backend:/app/backend
+      - uploads:/app/uploads
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    image: python:3.11
+    working_dir: /app
+    command: python -m http.server 8001 --directory /app/frontend
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./frontend:/app/frontend
+
+volumes:
+  uploads:

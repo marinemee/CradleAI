@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cradle AI — Night Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<div class="sky" id="sky">
+  <div class="galaxy g1"></div>
+  <div class="galaxy g2"></div>
+  <div class="galaxy g3"></div>
+  <div class="stars-layer small"></div>
+  <div class="stars-layer mid"></div>
+  <div class="stars-layer big"></div>
+  <!-- shooting stars injected by JS -->
+</div>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <div class="brand-name">Cradle AI</div>
+        <div class="brand-sub">Overnight nursery monitor</div>
+      </div>
+    </div>
+    <nav>
+      <a href="#" class="active">Dashboard</a>
+      <a href="#">Timeline</a>
+      <a href="#">Alerts</a>
+      <a href="#">Reports</a>
+    </nav>
+    <div class="status-pill"><span class="status-dot"></span> Last night processed · 7h 42m</div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="eyebrow">New upload</div>
+      <h1>Watch the quiet hours,<br><em>without staying awake for them.</em></h1>
+      <p class="hero-desc">Drop last night's nursery footage in and Cradle AI reads the room for you — every cry, every stir, every visit — and turns it into a summary you can read in under a minute.</p>
+      <div class="dropzone">
+        <div class="dz-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 4V16M12 4L7 9M12 4L17 9" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V17" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div>
+          <div class="dz-text-title">Upload nursery video</div>
+          <div class="dz-text-sub">MP4, MOV — up to 8 hours · audio track required for cry detection</div>
+        </div>
+        <button class="dz-btn">Choose file</button>
+      </div>
+    </div>
+
+    <div class="night-card">
+      <div>
+        <div class="night-card-label">Sleep quality score</div>
+        <div class="sleep-score">78<span>/100</span></div>
+        <div class="score-bar"><div class="score-fill"></div></div>
+        <div class="score-caption">Calmer than 6 of the last 7 nights</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="stat-card">
+      <div class="stat-icon bg-sleep">🌙</div>
+      <div class="stat-value">7h 42m</div>
+      <div class="stat-label">Total sleep time</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-cry">😢</div>
+      <div class="stat-value">3 episodes</div>
+      <div class="stat-label">Crying · 9m total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-move">🔄</div>
+      <div class="stat-value">5 wake-ups</div>
+      <div class="stat-label">Movement detected</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-adult">🚪</div>
+      <div class="stat-value">2 visits</div>
+      <div class="stat-label">Caregiver entered room</div>
+    </div>
+  </section>
+
+  <section class="main-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Night timeline</div>
+        <div class="panel-sub">8:05 PM → 6:12 AM</div>
+      </div>
+      <div class="timeline">
+        <div class="t-item">
+          <div class="t-dot c-sleep" style="background: var(--glow-sleep);"></div>
+          <div class="t-time">20:05</div>
+          <div class="t-label">Baby fell asleep</div>
+          <div class="t-detail">Room went quiet, no movement for 4+ min</div>
+          <span class="t-badge bg-sleep">Sleep start</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-move" style="background: var(--glow-move);"></div>
+          <div class="t-time">23:42</div>
+          <div class="t-label">Movement detected</div>
+          <div class="t-detail">Shifted position, still in crib</div>
+          <span class="t-badge bg-move">Movement</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-cry" style="background: var(--glow-cry);"></div>
+          <div class="t-time">23:45</div>
+          <div class="t-label">Crying started</div>
+          <div class="t-detail">Duration 3m 12s · rising pitch pattern</div>
+          <span class="t-badge bg-cry">Crying · 3m 12s</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-adult" style="background: var(--glow-adult);"></div>
+          <div class="t-time">23:49</div>
+          <div class="t-label">Adult entered room</div>
+          <div class="t-detail">Stayed 4 min, left at 23:53</div>
+          <span class="t-badge bg-adult">Caregiver visit</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-sleep" style="background: var(--glow-sleep);"></div>
+          <div class="t-time">23:53</div>
+          <div class="t-label">Back to sleep</div>
+          <div class="t-detail">Settled within 90 seconds</div>
+          <span class="t-badge bg-sleep">Sleep resumed</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-cry" style="background: var(--glow-cry);"></div>
+          <div class="t-time">03:18</div>
+          <div class="t-label">Crying started</div>
+          <div class="t-detail">Duration 5m 40s · self-settled, no visit</div>
+          <span class="t-badge bg-cry">Crying · 5m 40s</span>
+        </div>
+        <div class="t-item">
+          <div class="t-dot c-sleep" style="background: var(--glow-sleep);"></div>
+          <div class="t-time">06:12</div>
+          <div class="t-label">Baby woke for the day</div>
+          <div class="t-detail">Consistent movement for 6+ min</div>
+          <span class="t-badge bg-sleep">Wake</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">AI night summary</div>
+          <div class="panel-sub">Generated 6:14 AM</div>
+        </div>
+        <p class="summary-text">Overall a <strong>settled night</strong>. Baby slept <strong>7h 42m</strong> across two short wake windows. The 11:45 PM cry needed a visit and a 4-minute resettle; the 3:18 AM cry resolved on its own within 6 minutes with no crib exit. No prolonged distress and no missed alerts — movement and crying stayed within your configured thresholds all night.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Alert rules</div>
+          <div class="panel-sub">4 active</div>
+        </div>
+
+        <div class="rule-row">
+          <div>
+            <div class="rule-name">Crying detected</div>
+            <div class="rule-desc">Notify after sustained crying</div>
+            <div class="threshold"><input type="range" min="5" max="120" value="30"><span class="threshold-val">30s</span></div>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+        </div>
+
+        <div class="rule-row">
+          <div>
+            <div class="rule-name">Excessive movement</div>
+            <div class="rule-desc">Notify on repeated crib activity</div>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+        </div>
+
+        <div class="rule-row">
+          <div>
+            <div class="rule-name">Adult entered room</div>
+            <div class="rule-desc">Log every caregiver visit</div>
+          </div>
+          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+        </div>
+
+        <div class="rule-row">
+          <div>
+            <div class="rule-name">Baby awake past bedtime window</div>
+            <div class="rule-desc">Notify if awake after 11 PM</div>
+          </div>
+          <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>Cradle AI · by your team · night palette v1</footer>
+</div>
+
+<!-- External Scripts -->
+<script src="js/starfield.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+
+</body>
+</html>
