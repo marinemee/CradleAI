@@ -1,5 +1,5 @@
 """Audio analysis service - detect crying using Whisper"""
-import os
+from pathlib import Path
 from typing import List
 from app.models.schemas import EventDetection
 
@@ -14,7 +14,7 @@ class AudioAnalyzer:
         """Extract audio track from video"""
         import subprocess
         
-        audio_path = video_path.replace(".mp4", ".wav").replace(".mov", ".wav")
+        audio_path = str(Path(video_path).with_suffix(".wav"))
         
         cmd = [
             "ffmpeg", "-i", video_path,
