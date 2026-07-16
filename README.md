@@ -212,7 +212,7 @@ We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as t
 
 **[OpenAI Build Week](https://openai.devpost.com/)** — track: *Apps for Your Life*  
 **Submission deadline**: July 21, 2026, 5:00 PM PT  
-**Team**: `<!-- TODO: your team / names -->`
+**Team** (3 members): `<!-- TODO: Member 1 (Representative — registers & submits on Devpost), Member 2, Member 3 -->`
 
 ---
 
