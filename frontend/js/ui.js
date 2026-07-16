@@ -78,6 +78,15 @@ function setupEventListeners() {
 
 async function handleVideoUpload(file) {
   try {
+    if (!file || !file.type.startsWith('video/')) {
+      throw new Error('Please choose a video file.');
+    }
+
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+
     console.log('Uploading video:', file.name);
 
     // Show loading state
@@ -86,6 +95,7 @@ async function handleVideoUpload(file) {
     // Upload
     const response = await api.uploadVideo(file);
     currentVideoId = response.video_id;
+    localStorage.setItem('cradle:lastVideoId', currentVideoId);
 
     console.log('Video uploaded, ID:', currentVideoId);
 
@@ -99,6 +109,10 @@ async function handleVideoUpload(file) {
 
 function startPollingStatus() {
   // Poll every 2 seconds
+  if (pollInterval) {
+    clearInterval(pollInterval);
+  }
+
   let pollCount = 0;
   const maxPolls = 300; // 10 minutes max
 
@@ -128,14 +142,18 @@ function startPollingStatus() {
 }
 
 function showProcessingScreen() {
-  // TODO: Show loading UI with animation
-  // For now, just log
-  console.log('Showing processing screen...');
+  const title = document.querySelector('.dz-text-title');
+  const subtitle = document.querySelector('.dz-text-sub');
+  if (title) title.textContent = 'Reading your night';
+  if (subtitle) subtitle.textContent = 'Uploading footage and preparing the AI timeline…';
 }
 
 function updateProcessingProgress(status) {
   console.log('Progress:', status.progress_percent, status.current_step);
-  // TODO: Update progress bar and current step text
+  const title = document.querySelector('.dz-text-title');
+  const subtitle = document.querySelector('.dz-text-sub');
+  if (title) title.textContent = `${status.progress_percent}% analyzed`;
+  if (subtitle) subtitle.textContent = status.current_step || 'Processing video…';
 }
 
 async function showAnalysisResults() {
@@ -196,10 +214,10 @@ function updateTimeline(timelineItems) {
       (item) => `
     <div class="t-item">
       <div class="t-dot c-${item.event_type}" style="background: var(--glow-${item.event_type});"></div>
-      <div class="t-time">${item.time}</div>
-      <div class="t-label">${item.label}</div>
-      <div class="t-detail">${item.detail}</div>
-      <span class="t-badge ${item.badge_type}">${item.badge_type.replace('bg-', '').toUpperCase()}</span>
+      <div class="t-time">${escapeHtml(item.time)}</div>
+      <div class="t-label">${escapeHtml(item.label)}</div>
+      <div class="t-detail">${escapeHtml(item.detail)}</div>
+      <span class="t-badge ${escapeHtml(item.badge_type)}">${escapeHtml(item.badge_type.replace('bg-', '').toUpperCase())}</span>
     </div>
   `
     )
@@ -239,5 +257,29 @@ function showError(message) {
 }
 
 function optionallyLoadLastAnalysis() {
-  // TODO: Check localStorage for last video ID and load if available
+  const savedVideoId = localStorage.getItem('cradle:lastVideoId');
+  if (!savedVideoId) return;
+
+  currentVideoId = savedVideoId;
+  api.getUploadStatus(savedVideoId)
+    .then((status) => {
+      if (status.status === 'completed') {
+        return showAnalysisResults();
+      }
+      if (status.status === 'processing' || status.status === 'queued') {
+        showProcessingScreen();
+        startPollingStatus();
+      }
+      return null;
+    })
+    .catch(() => localStorage.removeItem('cradle:lastVideoId'));
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
 }

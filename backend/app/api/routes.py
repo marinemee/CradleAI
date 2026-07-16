@@ -1,29 +1,30 @@
 """API routes - main endpoints"""
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks
-from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from app.database.db import get_db
+from app.database.db import SessionLocal, get_db
 from app.database.models import Video, Analysis, AlertRule
 from app.models.schemas import (
     VideoAnalysisRequest, VideoAnalysisResponse, AlertRulesUpdate,
     UploadProgressResponse, SleepStatistics
 )
 from app.services.video_processor import VideoProcessor
-from app.services.audio_analyzer import AudioAnalyzer
 from app.services.openai_analyzer import OpenAIAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.config import settings
 import os
 import uuid
+import base64
 from pathlib import Path
+
+import cv2
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
 
 @router.post("/upload")
 async def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: Session = Depends(get_db)
 ):
     """
@@ -57,8 +58,8 @@ async def upload_video(
         
         with open(file_path, "wb") as f:
             f.write(content)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
     
     # Create video record
     video = Video(
@@ -72,7 +73,7 @@ async def upload_video(
     db.refresh(video)
     
     # Queue processing task
-    background_tasks.add_task(process_video_task, video_id, str(file_path), db)
+    background_tasks.add_task(process_video_task, video_id, str(file_path))
     
     return {
         "video_id": video_id,
@@ -191,9 +192,11 @@ async def list_videos(db: Session = Depends(get_db)):
 
 # ===== Background Task =====
 
-async def process_video_task(video_id: str, file_path: str, db: Session):
+async def process_video_task(video_id: str, file_path: str):
     """Background task to process video (runs after upload)"""
-    
+
+    db = SessionLocal()
+    video = None
     try:
         # Update status
         video = db.query(Video).filter(Video.id == video_id).first()
@@ -216,8 +219,12 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         # Detect movement in frames
         movement_events = video_processor.detect_movement(frames, fps)
         
-        # TODO: Call GPT-5.6 to analyze frames for crying, adult presence, sleep state
-        openai_events = openai_analyzer.analyze_video_frames([], fps)
+        frame_images = encode_frames_for_vision(frames)
+        openai_events = openai_analyzer.analyze_video_frames(
+            frame_images,
+            fps,
+            frame_interval=settings.FRAME_SAMPLE_RATE,
+        )
 
         # Merge all events
         all_events = detection_engine.merge_events([movement_events, openai_events])
@@ -240,11 +247,11 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
             sleep_quality_score=sleep_quality,
             total_sleep_minutes=stats.get("total_sleep_minutes", 0),
             crying_episodes=stats.get("crying_episodes", 0),
-            crying_total_minutes=stats.get("crying_total_minutes", 0),
+            crying_total_minutes=stats.get("total_crying_minutes", 0),
             wake_ups=stats.get("wake_ups", 0),
             caregiver_visits=stats.get("caregiver_visits", 0),
             summary=summary,
-            events=[item.dict() for item in timeline]
+            events=[item.model_dump() for item in timeline]
         )
         
         db.add(analysis)
@@ -257,3 +264,16 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         video.error_message = str(e)
         db.commit()
         print(f"Error processing video {video_id}: {e}")
+    finally:
+        db.close()
+
+
+def encode_frames_for_vision(frames, quality: int = 80):
+    """Encode sampled OpenCV frames for the end-to-end analysis task."""
+    encoded_frames = []
+    encode_params = [cv2.IMWRITE_JPEG_QUALITY, quality]
+    for frame in frames:
+        success, buffer = cv2.imencode(".jpg", frame, encode_params)
+        if success:
+            encoded_frames.append(base64.b64encode(buffer).decode("ascii"))
+    return encoded_frames
