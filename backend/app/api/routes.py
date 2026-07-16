@@ -10,6 +10,7 @@ from app.models.schemas import (
 from app.services.video_processor import VideoProcessor
 from app.services.openai_analyzer import OpenAIAnalyzer
 from app.services.detection_engine import DetectionEngine
+from app.services.audio_analyzer import AudioAnalyzer
 from app.config import settings
 import os
 import uuid
@@ -219,6 +220,7 @@ async def process_video_task(video_id: str, file_path: str):
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
         openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
+        audio_analyzer = AudioAnalyzer(openai_api_key=settings.OPENAI_API_KEY)
         detection_engine = DetectionEngine()
         
         # Get video duration
@@ -229,20 +231,37 @@ async def process_video_task(video_id: str, file_path: str):
         # Extract frames
         frames, fps = video_processor.extract_frames(file_path)
         
-        # Detect movement in frames
+        # Movement detection: OpenCV frame-diff events.
         movement_events = video_processor.detect_movement(frames, fps) if fps > 0 else []
 
+        # Adult detection: GPT vision events from sampled nursery frames.
         frame_images = encode_frames_for_vision(frames)
         if frames and not frame_images:
             raise ValueError("Could not encode extracted video frames")
-        openai_events = openai_analyzer.analyze_video_frames(
+        vision_events = openai_analyzer.analyze_video_frames(
             frame_images,
             fps,
             frame_interval=settings.FRAME_SAMPLE_RATE,
         )
+        adult_events = [event for event in vision_events if event.event_type == "adult"]
+        vision_cry_events = [event for event in vision_events if event.event_type == "cry"]
+        supplemental_events = [
+            event for event in vision_events
+            if event.event_type not in {"adult", "cry"}
+        ]
 
-        # Merge all events
-        all_events = detection_engine.merge_events([movement_events, openai_events])
+        # Crying detection: audio detector plus visible crying cues from vision.
+        audio_path = audio_analyzer.extract_audio(file_path)
+        audio_cry_events = audio_analyzer.detect_crying(audio_path) if audio_path else []
+        crying_events = [*audio_cry_events, *vision_cry_events]
+
+        # Merge detector outputs into one chronological event stream.
+        all_events = detection_engine.merge_events([
+            movement_events,
+            adult_events,
+            crying_events,
+            supplemental_events,
+        ])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)

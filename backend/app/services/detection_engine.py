@@ -12,7 +12,7 @@ class DetectionEngine:
     def merge_events(event_sources: List[List[EventDetection]]) -> List[EventDetection]:
         """
         Merge events from multiple sources (video frames, audio, etc.)
-        Deduplicate overlapping events
+        Return one chronological event stream.
         """
         all_events = []
         for source in event_sources:
@@ -20,16 +20,7 @@ class DetectionEngine:
         
         # Sort by timestamp
         all_events.sort(key=lambda e: e.timestamp)
-        
-        # Merge nearby duplicate events
-        merged = []
-        for event in all_events:
-            if merged and merged[-1].timestamp + 5 > event.timestamp and merged[-1].event_type == event.event_type:
-                # Skip duplicate (too close in time)
-                continue
-            merged.append(event)
-        
-        return merged
+        return all_events
     
     @staticmethod
     def calculate_statistics(events: List[EventDetection]) -> dict:

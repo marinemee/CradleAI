@@ -1,5 +1,5 @@
 """Audio analysis service - detect crying using Whisper"""
-import os
+from pathlib import Path
 from typing import List
 from app.models.schemas import EventDetection
 
@@ -14,7 +14,7 @@ class AudioAnalyzer:
         """Extract audio track from video"""
         import subprocess
         
-        audio_path = video_path.replace(".mp4", ".wav").replace(".mov", ".wav")
+        audio_path = str(Path(video_path).with_suffix(".wav"))
         
         cmd = [
             "ffmpeg", "-i", video_path,
@@ -54,9 +54,11 @@ class AudioAnalyzer:
             
             return {
                 "mfcc": mfcc.mean(axis=1).tolist(),
-                "energy": energy.mean(),
-                "spectral_centroid": spectral_centroid.mean()
+                "energy": float(energy.mean()),
+                "spectral_centroid": float(spectral_centroid.mean())
             }
         except ImportError:
-            print("librosa not installed - skipping audio features")
+            return {}
+        except Exception as e:
+            print(f"Error extracting audio features: {e}")
             return {}

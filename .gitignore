@@ -32,6 +32,9 @@ cradle_ai.db
 .env
 .env.local
 .env.*.local
+# Virtualenvs
+.venv/
+backend/.venv/
 
 # IDE
 .vscode/
