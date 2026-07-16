@@ -48,7 +48,7 @@ class GeminiAnalyzer:
         # Deduct points for events
         cry_events = [e for e in events if e.event_type == "cry"]
         movement_events = [e for e in events if e.event_type == "movement"]
-        adult_events = [e for e in events if e.event_type == "adult"]
+        adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
         
         # Simple scoring logic
         if len(cry_events) > 3:

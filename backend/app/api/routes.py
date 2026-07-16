@@ -8,8 +8,9 @@ from app.models.schemas import (
     UploadProgressResponse, SleepStatistics
 )
 from app.services.video_processor import VideoProcessor
-from app.services.openai_analyzer import OpenAIAnalyzer
+from app.services.gemini_analyzer import GeminiAnalyzer
 from app.services.detection_engine import DetectionEngine
+from app.services.adult_detector import AdultDetector
 from app.config import settings
 import os
 import uuid
@@ -247,7 +248,12 @@ async def process_video_task(video_id: str, file_path: str):
         
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
-        openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
+        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)
+        adult_detector = AdultDetector(
+            model_path=settings.ADULT_DETECTOR_MODEL,
+            confidence_threshold=settings.ADULT_CONFIDENCE_THRESHOLD,
+            cooldown_seconds=settings.ADULT_DETECTION_COOLDOWN_SECONDS,
+        )
         detection_engine = DetectionEngine()
         
         # Get video duration
@@ -260,18 +266,27 @@ async def process_video_task(video_id: str, file_path: str):
         
         # Detect movement in frames
         movement_events = video_processor.detect_movement(frames, fps) if fps > 0 else []
+        adult_events = adult_detector.detect_adults(
+            frames,
+            fps,
+            frame_sample_rate=settings.FRAME_SAMPLE_RATE,
+        )
 
+        # GPT vision supplements YOLO with crying/sleep context.
         frame_images = encode_frames_for_vision(frames)
         if frames and not frame_images:
             raise ValueError("Could not encode extracted video frames")
-        openai_events = openai_analyzer.analyze_video_frames(
+        gemini_events = gemini_analyzer.analyze_video_frames(
             frame_images,
             fps,
-            frame_interval=settings.FRAME_SAMPLE_RATE,
         )
 
         # Merge all events
-        all_events = detection_engine.merge_events([movement_events, openai_events])
+        all_events = detection_engine.merge_events([
+            movement_events,
+            adult_events,
+            gemini_events,
+        ])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
@@ -280,10 +295,10 @@ async def process_video_task(video_id: str, file_path: str):
         timeline = detection_engine.build_timeline(all_events)
         
         # Generate summary
-        summary = openai_analyzer.generate_summary(all_events, stats)
+        summary = gemini_analyzer.generate_summary(all_events, stats)
         
         # Calculate sleep quality
-        sleep_quality = openai_analyzer.calculate_sleep_quality(all_events, duration / 60)
+        sleep_quality = gemini_analyzer.calculate_sleep_quality(all_events, duration / 60)
         
         # Save analysis to DB
         analysis = Analysis(
