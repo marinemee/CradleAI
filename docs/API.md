@@ -221,6 +221,7 @@ List all uploaded videos.
 Frontend can call from:
 - `http://localhost:3000` (Next.js dev)
 - `http://localhost:8000` (API docs)
+- `http://localhost:8001` (static frontend)
 - Production domain (set in `.env`)
 
 **Headers Sent:**

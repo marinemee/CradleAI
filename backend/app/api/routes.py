@@ -91,14 +91,25 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
     
-    analysis = db.query(Analysis).filter(Analysis.video_id == video_id).first()
-    
+    progress_by_status = {
+        "queued": 0,
+        "processing": 50,
+        "completed": 100,
+        "error": 100,
+    }
+    current_step_by_status = {
+        "queued": "Waiting to process",
+        "processing": "Analyzing video frames with GPT-5.6",
+        "completed": "Analysis complete",
+        "error": video.error_message or "Processing failed",
+    }
+
     response = UploadProgressResponse(
         video_id=video_id,
         filename=video.filename,
         status=video.processing_status,
-        progress_percent=0 if video.processing_status == "queued" else 100 if video.processing_status == "completed" else 50,
-        current_step=video.processing_status
+        progress_percent=progress_by_status.get(video.processing_status, 0),
+        current_step=current_step_by_status.get(video.processing_status, video.processing_status),
     )
     
     return response
@@ -200,6 +211,8 @@ async def process_video_task(video_id: str, file_path: str):
     try:
         # Update status
         video = db.query(Video).filter(Video.id == video_id).first()
+        if not video:
+            raise ValueError(f"Video record not found: {video_id}")
         video.processing_status = "processing"
         db.commit()
         
@@ -217,9 +230,11 @@ async def process_video_task(video_id: str, file_path: str):
         frames, fps = video_processor.extract_frames(file_path)
         
         # Detect movement in frames
-        movement_events = video_processor.detect_movement(frames, fps)
-        
+        movement_events = video_processor.detect_movement(frames, fps) if fps > 0 else []
+
         frame_images = encode_frames_for_vision(frames)
+        if frames and not frame_images:
+            raise ValueError("Could not encode extracted video frames")
         openai_events = openai_analyzer.analyze_video_frames(
             frame_images,
             fps,
@@ -258,12 +273,14 @@ async def process_video_task(video_id: str, file_path: str):
         video.processing_status = "completed"
         db.commit()
         
-    except Exception as e:
-        video = db.query(Video).filter(Video.id == video_id).first()
-        video.processing_status = "error"
-        video.error_message = str(e)
-        db.commit()
-        print(f"Error processing video {video_id}: {e}")
+    except Exception as error:
+        db.rollback()
+        failed_video = db.query(Video).filter(Video.id == video_id).first()
+        if failed_video:
+            failed_video.processing_status = "error"
+            failed_video.error_message = str(error)
+            db.commit()
+        print(f"Error processing video {video_id}: {error}")
     finally:
         db.close()
 

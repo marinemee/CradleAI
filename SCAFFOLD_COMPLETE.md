@@ -62,11 +62,11 @@ PROJECT_STRUCTURE.md         File tree + data flow
 
 ---
 
-## 🎯 What's Ready to Implement
+## 🎯 Current Implementation Status
 
 ### High Priority (Do First)
 1. **Connect OpenAI GPT-5.6** (`app/services/openai_analyzer.py`)
-   - [ ] Implement `analyze_video_frames()` → send frames to GPT-5.6 vision
+   - [x] Implement `analyze_video_frames()` → send sampled frames to GPT-5.6 vision
    - [ ] Implement `generate_summary()` → LLM for natural narrative
    - [ ] Test with sample video (5–30 sec)
 

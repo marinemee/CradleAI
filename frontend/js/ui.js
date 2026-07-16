@@ -82,10 +82,7 @@ async function handleVideoUpload(file) {
       throw new Error('Please choose a video file.');
     }
 
-    if (pollInterval) {
-      clearInterval(pollInterval);
-      pollInterval = null;
-    }
+    stopPolling();
 
     console.log('Uploading video:', file.name);
 
@@ -108,15 +105,11 @@ async function handleVideoUpload(file) {
 }
 
 function startPollingStatus() {
-  // Poll every 2 seconds
-  if (pollInterval) {
-    clearInterval(pollInterval);
-  }
-
+  stopPolling();
   let pollCount = 0;
   const maxPolls = 300; // 10 minutes max
 
-  pollInterval = setInterval(async () => {
+  const poll = async () => {
     pollCount++;
 
     try {
@@ -126,19 +119,33 @@ function startPollingStatus() {
       updateProcessingProgress(status);
 
       if (status.status === 'completed') {
-        clearInterval(pollInterval);
+        stopPolling();
         showAnalysisResults();
       } else if (status.status === 'error') {
-        clearInterval(pollInterval);
-        showError('Processing failed. Please try again.');
+        stopPolling();
+        showError(status.current_step || 'Processing failed. Please try again.');
       } else if (pollCount > maxPolls) {
-        clearInterval(pollInterval);
+        stopPolling();
         showError('Processing took too long. Please try again.');
+      } else {
+        pollInterval = setTimeout(poll, 2000);
       }
     } catch (error) {
       console.error('Polling error:', error);
+      if (pollCount <= maxPolls) {
+        pollInterval = setTimeout(poll, 2000);
+      }
     }
-  }, 2000);
+  };
+
+  poll();
+}
+
+function stopPolling() {
+  if (pollInterval) {
+    clearTimeout(pollInterval);
+    pollInterval = null;
+  }
 }
 
 function showProcessingScreen() {

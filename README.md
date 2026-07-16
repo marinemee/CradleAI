@@ -123,11 +123,11 @@ cradleAI/
 ## ✨ MVP Features
 
 - ✅ **Video Upload** — Drag & drop interface with progress tracking
-- ✅ **Crying Detection** — Whisper + GPT-5.6 analysis
+- 🔄 **Crying Detection** — Whisper integration is still pending
 - ✅ **Movement Detection** — OpenCV frame analysis
 - ✅ **Adult Detection** — GPT-5.6 vision
 - ✅ **Timeline Generation** — Chronological event list
-- ✅ **AI Summary** — GPT-5.6-generated natural language insights
+- 🔄 **AI Summary** — summary generation is still pending
 - ✅ **Sleep Quality Score** — 0-100 calculated from events
 - ✅ **Alert Rules** — Configurable thresholds
 - ✅ **Beautiful UI** — Night theme with starfield animation
@@ -141,7 +141,7 @@ OPENAI_API_KEY=your_key   # GPT-5.6 (vision + language) + Whisper
 DATABASE_URL=sqlite:///cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500
-CORS_ORIGINS=http://localhost:3000,http://localhost:8000
+CORS_ORIGINS=http://localhost:3000,http://localhost:8000,http://localhost:8001,http://localhost:5173
 ```
 
 ---
@@ -204,7 +204,7 @@ We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as t
 
 - **Where Codex accelerated us:** `<!-- TODO: e.g. scaffolding the FastAPI routes, writing the event schema + tests, wiring the frontend upload flow to the API -->`
 - **Key decisions we made (not Codex):** `<!-- TODO: e.g. the standard event schema, night-timeline UX, the sleep-quality scoring model, the OpenAI-only architecture -->`
-- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled video frames for crying, movement, and adult presence, and GPT-5.6 generates the parent-friendly night summary and sleep-quality insight (`app/services/openai_analyzer.py`).
+- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled video frames for visible movement, adult presence, and sleep-state cues (`app/services/openai_analyzer.py`). Audio crying detection and natural-language summary generation remain tracked integration work before submission.
 
 ---
 

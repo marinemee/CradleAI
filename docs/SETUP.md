@@ -87,7 +87,7 @@ code .env  # VS Code
 ```
 OPENAI_API_KEY=sk-...   (GPT-5.6 + Whisper)
 DATABASE_URL=sqlite:///./cradle_ai.db
-CORS_ORIGINS=http://localhost:3000,http://localhost:8000
+CORS_ORIGINS=http://localhost:3000,http://localhost:8000,http://localhost:8001,http://localhost:5173
 ```
 
 ### 2.4 Initialize Database
@@ -296,13 +296,13 @@ curl http://localhost:8000/api/videos
 
 ---
 
-## 🎯 What's Next
+## 🎯 Remaining Before Submission
 
-1. **Implement GPT-5.6 calls** in `app/services/openai_analyzer.py`
-2. **Connect Whisper API** in `app/services/audio_analyzer.py`
-3. **Populate mock data** with real detections
-4. **Style improvements** — enhance UI animations
-5. **Mobile responsivity** — test on phones
+1. Run a 5–30 second sample video through the full upload flow with a real API key.
+2. Integrate the teammate-owned Whisper crying detector and GPT-5.6 summary generator.
+3. Fill the README Codex Session ID, truthful Codex contribution notes, team names, and demo URL.
+4. Share the private repository with the two hackathon judging addresses.
+5. Verify the demo on a clean machine before submitting.
 
 ---
 

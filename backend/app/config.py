@@ -22,7 +22,10 @@ class Settings:
     MAX_VIDEO_SIZE_MB = int(os.getenv("MAX_VIDEO_SIZE_MB", "500"))
     
     # CORS
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:8000,http://localhost:8001,http://localhost:5173",
+    ).split(",")
     
     # Processing
     FRAME_SAMPLE_RATE = int(os.getenv("FRAME_SAMPLE_RATE", "2"))  # Every Nth frame
