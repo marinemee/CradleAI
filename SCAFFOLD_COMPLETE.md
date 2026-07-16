@@ -18,7 +18,7 @@ backend/
 ├── app/services/
 │   ├── video_processor.py   OpenCV — frame extraction & movement detection
 │   ├── audio_analyzer.py    Audio feature extraction (ready for Whisper)
-│   ├── gemini_analyzer.py   Gemini API integration (vision + LLM)
+│   ├── openai_analyzer.py   GPT-5.6 integration (vision + LLM)
 │   └── detection_engine.py  Event merging, timeline building, scoring
 ├── app/models/
 │   ├── schemas.py           Pydantic models for API (requests/responses)
@@ -65,8 +65,8 @@ PROJECT_STRUCTURE.md         File tree + data flow
 ## 🎯 What's Ready to Implement
 
 ### High Priority (Do First)
-1. **Connect Gemini API** (`app/services/gemini_analyzer.py`)
-   - [ ] Implement `analyze_video_frames()` → send frames to Gemini 1.5 Pro
+1. **Connect OpenAI GPT-5.6** (`app/services/openai_analyzer.py`)
+   - [ ] Implement `analyze_video_frames()` → send frames to GPT-5.6 vision
    - [ ] Implement `generate_summary()` → LLM for natural narrative
    - [ ] Test with sample video (5–30 sec)
 
@@ -102,7 +102,7 @@ cd backend
 source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your Gemini + OpenAI keys
+# Edit .env with your OpenAI API key
 python app/main.py
 
 # In another terminal:
@@ -167,7 +167,7 @@ Typography: Fraunces (serif) + Inter (sans) + JetBrains Mono (mono)
 
 ## ⏰ Recommended Schedule
 
-**Day 1–2**: Implement Gemini + Whisper  
+**Day 1–2**: Implement GPT-5.6 + Whisper  
 **Day 2–3**: Test E2E with real video  
 **Day 3–4**: UI refinements + mobile responsive  
 **Day 4–5**: Deploy to Render + Vercel  
@@ -178,7 +178,7 @@ Typography: Fraunces (serif) + Inter (sans) + JetBrains Mono (mono)
 ## 🔗 Key Links
 
 - **FastAPI Docs**: https://fastapi.tiangolo.com
-- **Gemini API**: https://ai.google.dev
+- **OpenAI API**: https://platform.openai.com/docs
 - **OpenCV**: https://docs.opencv.org
 - **Render Deployment**: https://render.com/docs
 - **Vercel Deployment**: https://vercel.com/docs

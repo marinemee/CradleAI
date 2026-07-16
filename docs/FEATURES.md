@@ -11,9 +11,9 @@ Complete breakdown of MVP features, UI/UX design system, and future roadmap.
 | Feature | Status | Tech | Notes |
 |---------|--------|------|-------|
 | **Video Upload** | ✅ | HTML5 Drag & Drop | Max 500MB, MP4/MOV/AVI |
-| **Crying Detection** | 🔄 | Whisper + Gemini | Phrase analysis + audio ML |
+| **Crying Detection** | 🔄 | Whisper + GPT-5.6 | Phrase analysis + audio ML |
 | **Movement Detection** | ✅ | OpenCV Frame Diff | Pixel change detection |
-| **Adult Detection** | 🔄 | Gemini Vision | Face/person identification |
+| **Adult Detection** | 🔄 | GPT-5.6 Vision | Face/person identification |
 | **Sleep State** | ✅ | Heuristic | (Quiet + no movement) |
 
 ### ✅ Analysis & Output (Phase 2)
@@ -21,7 +21,7 @@ Complete breakdown of MVP features, UI/UX design system, and future roadmap.
 | Feature | Status | Tech | Notes |
 |---------|--------|------|-------|
 | **Timeline Generation** | ✅ | Detection Engine | Chronological events |
-| **AI Summary** | 🔄 | Gemini LLM | Natural language narrative |
+| **AI Summary** | 🔄 | GPT-5.6 | Natural language narrative |
 | **Sleep Quality Score** | ✅ | Scoring Algorithm | 0-100 value |
 | **Statistics Dashboard** | ✅ | React/JS | Total sleep, episodes, visits |
 | **Color-coded Events** | ✅ | CSS | 4 event types, 4 colors |
@@ -266,7 +266,7 @@ Nav → hidden
   ┌──────────────────────────┐
   │ Extract frames (OpenCV)  │
   │ Detect movement          │
-  │ Send to Gemini Vision    │
+  │ Send to GPT-5.6 Vision   │
   │ Extract & analyze audio  │
   │ Generate summary         │
   │ Save to SQLite           │

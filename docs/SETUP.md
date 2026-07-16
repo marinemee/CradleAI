@@ -10,8 +10,7 @@ Complete walkthrough from zero to functional prototype in ~30 minutes.
 - **Node.js 16+** (optional, if using Next.js instead of plain HTML)
 - **Git** (for version control)
 - **API Keys**:
-  - Google Gemini (`https://ai.google.dev`)
-  - OpenAI (optional, for Whisper backup)
+  - OpenAI (`https://platform.openai.com`) — GPT-5.6 (vision + language) and Whisper
 
 ---
 
@@ -55,8 +54,7 @@ pip install -r requirements.txt
 # - SQLAlchemy + SQLite (database)
 # - OpenCV (video processing)
 # - librosa (audio features)
-# - google-generativeai (Gemini API)
-# - openai (Whisper + GPT fallback)
+# - openai (GPT-5.6 vision + language, Whisper audio)
 ```
 
 ❗ **Note**: Depending on your system, some packages (OpenCV, librosa) may require additional dependencies:
@@ -87,8 +85,7 @@ code .env  # VS Code
 
 **Required:**
 ```
-GEMINI_API_KEY=your_actual_key_here
-OPENAI_API_KEY=sk-...  (optional)
+OPENAI_API_KEY=sk-...   (GPT-5.6 + Whisper)
 DATABASE_URL=sqlite:///./cradle_ai.db
 CORS_ORIGINS=http://localhost:3000,http://localhost:8000
 ```
@@ -198,7 +195,7 @@ SELECT * FROM analyses LIMIT 1;  # View results
    - **Settings**:
      - Build Command: `pip install -r backend/requirements.txt`
      - Start Command: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port 10000`
-   - **Environment**: Add env vars (GEMINI_API_KEY, etc.)
+   - **Environment**: Add env vars (OPENAI_API_KEY, etc.)
    - Deploy
 
 3. **Test**:
@@ -251,11 +248,11 @@ pip install opencv-python --upgrade
 
 ### API keys not working
 
-**Issue**: `401 Unauthorized` from Gemini
+**Issue**: `401 Unauthorized` from OpenAI
 
 **Fix**:
 1. Verify key in `.env` (check for typos, leading/trailing spaces)
-2. Test key directly: `curl -H "Authorization: Bearer YOUR_KEY" https://generativelanguage.googleapis.com/...`
+2. Test key directly: `curl -H "Authorization: Bearer YOUR_KEY" https://api.openai.com/v1/models`
 3. Regenerate key if needed
 
 ---
@@ -301,7 +298,7 @@ curl http://localhost:8000/api/videos
 
 ## 🎯 What's Next
 
-1. **Implement Gemini calls** in `app/services/gemini_analyzer.py`
+1. **Implement GPT-5.6 calls** in `app/services/openai_analyzer.py`
 2. **Connect Whisper API** in `app/services/audio_analyzer.py`
 3. **Populate mock data** with real detections
 4. **Style improvements** — enhance UI animations
@@ -312,7 +309,7 @@ curl http://localhost:8000/api/videos
 ## 📚 Resources
 
 - FastAPI docs: `https://fastapi.tiangolo.com`
-- Gemini API: `https://ai.google.dev`
+- OpenAI API: `https://platform.openai.com/docs`
 - OpenCV: `https://docs.opencv.org`
 - Render deployment: `https://render.com/docs`
 - Vercel deployment: `https://vercel.com/docs`

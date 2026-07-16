@@ -35,7 +35,7 @@ class AudioAnalyzer:
         For MVP: placeholder that returns mock data
         """
         # TODO: Integrate OpenAI Whisper API
-        # For now, return empty list (will be filled by Gemini vision + audio combined)
+        # For now, return empty list (will be filled by GPT-5.6 vision + audio combined)
         return []
     
     def get_audio_features(self, audio_path: str) -> dict:

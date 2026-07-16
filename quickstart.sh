@@ -35,7 +35,6 @@ if [ ! -f ".env" ]; then
     echo "⚠️  Created .env — IMPORTANT: Set your API keys!"
     echo ""
     echo "Edit backend/.env and add:"
-    echo "  GEMINI_API_KEY=your_key_here"
     echo "  OPENAI_API_KEY=your_key_here"
     echo ""
 fi

@@ -16,7 +16,7 @@ cradleAI/
 │   │   │   ├── __init__.py
 │   │   │   ├── video_processor.py       # OpenCV — extract frames, detect movement
 │   │   │   ├── audio_analyzer.py        # Whisper — crying detection
-│   │   │   ├── gemini_analyzer.py       # Gemini API — vision + LLM
+│   │   │   ├── openai_analyzer.py       # GPT-5.6 — vision + LLM
 │   │   │   └── detection_engine.py      # Merge events, build timeline, calculate stats
 │   │   │
 │   │   ├── 📂 models/
@@ -87,8 +87,8 @@ Processing Pipeline
     │   └─ Extract frames → Detect movement
     ├─ Audio Analyzer (Whisper)
     │   └─ Extract audio → Detect crying
-    ├─ Gemini Analyzer
-    │   ├─ Vision API → Detect crying, adult, sleep
+    ├─ OpenAI Analyzer (GPT-5.6)
+    │   ├─ Vision → Detect crying, adult, sleep
     │   ├─ LLM → Generate summary
     │   └─ Calculate score
     └─ Detection Engine
@@ -137,7 +137,7 @@ Results returned to Frontend
 | **Backend Server** | FastAPI + Uvicorn | High-performance REST API |
 | **Video Processing** | OpenCV | Frame extraction, movement detection |
 | **Audio Analysis** | librosa, Whisper | Audio feature extraction, crying detection |
-| **AI/ML** | Gemini 1.5 Pro | Multi-modal analysis (vision + language) |
+| **AI/ML** | OpenAI GPT-5.6 | Multi-modal analysis (vision + language) |
 | **Database** | SQLite | Event storage, user config |
 | **Deployment** | Render (backend), Vercel (frontend) | Hosting |
 
@@ -145,8 +145,7 @@ Results returned to Frontend
 
 ```bash
 # backend/.env example:
-GEMINI_API_KEY=your_key_here
-OPENAI_API_KEY=optional
+OPENAI_API_KEY=your_key_here
 DATABASE_URL=sqlite:///./cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500

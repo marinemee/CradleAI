@@ -63,7 +63,7 @@ Get processing status of a queued/processing video.
   "filename": "nursery_night.mp4",
   "status": "processing",
   "progress_percent": 45,
-  "current_step": "Analyzing frames with Gemini"
+  "current_step": "Analyzing frames with GPT-5.6"
 }
 ```
 

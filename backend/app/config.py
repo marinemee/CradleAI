@@ -14,10 +14,7 @@ class Settings:
     # Database
     DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./cradle_ai.db")
     
-    # Gemini API
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-    
-    # OpenAI (Whisper fallback)
+    # OpenAI API (GPT-5.6 vision + language, and Whisper for audio)
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
     
     # File upload
