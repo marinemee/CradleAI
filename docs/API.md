@@ -63,7 +63,7 @@ Get processing status of a queued/processing video.
   "filename": "nursery_night.mp4",
   "status": "processing",
   "progress_percent": 45,
-  "current_step": "Analyzing frames with Gemini"
+  "current_step": "Analyzing frames with GPT-5.6"
 }
 ```
 
@@ -221,6 +221,7 @@ List all uploaded videos.
 Frontend can call from:
 - `http://localhost:3000` (Next.js dev)
 - `http://localhost:8000` (API docs)
+- `http://localhost:8001` (static frontend)
 - Production domain (set in `.env`)
 
 **Headers Sent:**

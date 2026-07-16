@@ -1,29 +1,30 @@
 """API routes - main endpoints"""
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks
-from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from app.database.db import get_db
+from app.database.db import SessionLocal, get_db
 from app.database.models import Video, Analysis, AlertRule
 from app.models.schemas import (
     VideoAnalysisRequest, VideoAnalysisResponse, AlertRulesUpdate,
     UploadProgressResponse, SleepStatistics
 )
 from app.services.video_processor import VideoProcessor
-from app.services.audio_analyzer import AudioAnalyzer
-from app.services.gemini_analyzer import GeminiAnalyzer
+from app.services.openai_analyzer import OpenAIAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.config import settings
 import os
 import uuid
+import base64
 from pathlib import Path
+
+import cv2
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
 
 @router.post("/upload")
 async def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: Session = Depends(get_db)
 ):
     """
@@ -57,8 +58,8 @@ async def upload_video(
         
         with open(file_path, "wb") as f:
             f.write(content)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
     
     # Create video record
     video = Video(
@@ -72,7 +73,7 @@ async def upload_video(
     db.refresh(video)
     
     # Queue processing task
-    background_tasks.add_task(process_video_task, video_id, str(file_path), db)
+    background_tasks.add_task(process_video_task, video_id, str(file_path))
     
     return {
         "video_id": video_id,
@@ -90,14 +91,25 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
     
-    analysis = db.query(Analysis).filter(Analysis.video_id == video_id).first()
-    
+    progress_by_status = {
+        "queued": 0,
+        "processing": 50,
+        "completed": 100,
+        "error": 100,
+    }
+    current_step_by_status = {
+        "queued": "Waiting to process",
+        "processing": "Analyzing video frames with GPT-5.6",
+        "completed": "Analysis complete",
+        "error": video.error_message or "Processing failed",
+    }
+
     response = UploadProgressResponse(
         video_id=video_id,
         filename=video.filename,
         status=video.processing_status,
-        progress_percent=0 if video.processing_status == "queued" else 100 if video.processing_status == "completed" else 50,
-        current_step=video.processing_status
+        progress_percent=progress_by_status.get(video.processing_status, 0),
+        current_step=current_step_by_status.get(video.processing_status, video.processing_status),
     )
     
     return response
@@ -191,18 +203,22 @@ async def list_videos(db: Session = Depends(get_db)):
 
 # ===== Background Task =====
 
-async def process_video_task(video_id: str, file_path: str, db: Session):
+async def process_video_task(video_id: str, file_path: str):
     """Background task to process video (runs after upload)"""
-    
+
+    db = SessionLocal()
+    video = None
     try:
         # Update status
         video = db.query(Video).filter(Video.id == video_id).first()
+        if not video:
+            raise ValueError(f"Video record not found: {video_id}")
         video.processing_status = "processing"
         db.commit()
         
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
-        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)
+        openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
         detection_engine = DetectionEngine()
         
         # Get video duration
@@ -214,13 +230,19 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         frames, fps = video_processor.extract_frames(file_path)
         
         # Detect movement in frames
-        movement_events = video_processor.detect_movement(frames, fps)
-        
-        # TODO: Call Gemini to analyze frames for crying, adult presence, sleep state
-        gemini_events = gemini_analyzer.analyze_video_frames([], fps)
-        
+        movement_events = video_processor.detect_movement(frames, fps) if fps > 0 else []
+
+        frame_images = encode_frames_for_vision(frames)
+        if frames and not frame_images:
+            raise ValueError("Could not encode extracted video frames")
+        openai_events = openai_analyzer.analyze_video_frames(
+            frame_images,
+            fps,
+            frame_interval=settings.FRAME_SAMPLE_RATE,
+        )
+
         # Merge all events
-        all_events = detection_engine.merge_events([movement_events, gemini_events])
+        all_events = detection_engine.merge_events([movement_events, openai_events])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
@@ -229,10 +251,10 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         timeline = detection_engine.build_timeline(all_events)
         
         # Generate summary
-        summary = gemini_analyzer.generate_summary(all_events, stats)
+        summary = openai_analyzer.generate_summary(all_events, stats)
         
         # Calculate sleep quality
-        sleep_quality = gemini_analyzer.calculate_sleep_quality(all_events, duration / 60)
+        sleep_quality = openai_analyzer.calculate_sleep_quality(all_events, duration / 60)
         
         # Save analysis to DB
         analysis = Analysis(
@@ -240,20 +262,35 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
             sleep_quality_score=sleep_quality,
             total_sleep_minutes=stats.get("total_sleep_minutes", 0),
             crying_episodes=stats.get("crying_episodes", 0),
-            crying_total_minutes=stats.get("crying_total_minutes", 0),
+            crying_total_minutes=stats.get("total_crying_minutes", 0),
             wake_ups=stats.get("wake_ups", 0),
             caregiver_visits=stats.get("caregiver_visits", 0),
             summary=summary,
-            events=[item.dict() for item in timeline]
+            events=[item.model_dump() for item in timeline]
         )
         
         db.add(analysis)
         video.processing_status = "completed"
         db.commit()
         
-    except Exception as e:
-        video = db.query(Video).filter(Video.id == video_id).first()
-        video.processing_status = "error"
-        video.error_message = str(e)
-        db.commit()
-        print(f"Error processing video {video_id}: {e}")
+    except Exception as error:
+        db.rollback()
+        failed_video = db.query(Video).filter(Video.id == video_id).first()
+        if failed_video:
+            failed_video.processing_status = "error"
+            failed_video.error_message = str(error)
+            db.commit()
+        print(f"Error processing video {video_id}: {error}")
+    finally:
+        db.close()
+
+
+def encode_frames_for_vision(frames, quality: int = 80):
+    """Encode sampled OpenCV frames for the end-to-end analysis task."""
+    encoded_frames = []
+    encode_params = [cv2.IMWRITE_JPEG_QUALITY, quality]
+    for frame in frames:
+        success, buffer = cv2.imencode(".jpg", frame, encode_params)
+        if success:
+            encoded_frames.append(base64.b64encode(buffer).decode("ascii"))
+    return encoded_frames

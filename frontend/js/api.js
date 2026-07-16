@@ -3,7 +3,7 @@
  * Handles all communication with FastAPI server
  */
 
-const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+const API_BASE = window.CRADLE_API_URL || 'http://localhost:8000';
 
 class CradleAPI {
   constructor(baseURL = API_BASE) {
@@ -23,8 +23,14 @@ class CradleAPI {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || `HTTP ${response.status}`);
+        let message = `HTTP ${response.status}`;
+        try {
+          const error = await response.json();
+          message = error.detail || message;
+        } catch (parseError) {
+          console.warn('API returned a non-JSON error response', parseError);
+        }
+        throw new Error(message);
       }
 
       return await response.json();
@@ -44,7 +50,6 @@ class CradleAPI {
     return this.request('/api/upload', {
       method: 'POST',
       body: formData,
-      headers: {}, // Let browser set multipart/form-data
     });
   }
 

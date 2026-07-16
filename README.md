@@ -2,6 +2,9 @@
 
 A hackathon project that analyzes nursery video footage to detect crying, movement, adult presence, and generates AI-powered summaries of baby sleep patterns.
 
+> **Built for [OpenAI Build Week](https://openai.devpost.com/)** — track: *Apps for Your Life*.
+> Powered by **OpenAI GPT-5.6** (vision + language) and built with **Codex**.
+
 ---
 
 ## 🚀 Quick Start
@@ -56,9 +59,9 @@ Visit `http://localhost:8001`
                │
      ┌─────────┼─────────┐
      ↓         ↓         ↓
-  Video   Audio      Gemini
-  Proc.   Anal.       API
-  (OpenCV) (Whisper)  (Vision+LLM)
+  Video   Audio      OpenAI
+  Proc.   Anal.      GPT-5.6
+  (OpenCV) (Whisper) (Vision+LLM)
 ```
 
 ---
@@ -89,7 +92,7 @@ cradleAI/
 │   │   ├── services/
 │   │   │   ├── video_processor.py      # OpenCV
 │   │   │   ├── audio_analyzer.py       # Whisper
-│   │   │   ├── gemini_analyzer.py      # Gemini API
+│   │   │   ├── openai_analyzer.py      # OpenAI GPT-5.6
 │   │   │   └── detection_engine.py     # Event logic
 │   │   ├── models/
 │   │   │   ├── schemas.py        # Pydantic models
@@ -120,11 +123,11 @@ cradleAI/
 ## ✨ MVP Features
 
 - ✅ **Video Upload** — Drag & drop interface with progress tracking
-- ✅ **Crying Detection** — Whisper + Gemini vision analysis
+- 🔄 **Crying Detection** — Whisper integration is still pending
 - ✅ **Movement Detection** — OpenCV frame analysis
-- ✅ **Adult Detection** — Gemini vision model
+- ✅ **Adult Detection** — GPT-5.6 vision
 - ✅ **Timeline Generation** — Chronological event list
-- ✅ **AI Summary** — Gemini-generated natural language insights
+- 🔄 **AI Summary** — summary generation is still pending
 - ✅ **Sleep Quality Score** — 0-100 calculated from events
 - ✅ **Alert Rules** — Configurable thresholds
 - ✅ **Beautiful UI** — Night theme with starfield animation
@@ -134,12 +137,11 @@ cradleAI/
 ## 🔑 Environment Variables (.env)
 
 ```bash
-GEMINI_API_KEY=your_key
-OPENAI_API_KEY=your_key
+OPENAI_API_KEY=your_key   # GPT-5.6 (vision + language) + Whisper
 DATABASE_URL=sqlite:///cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500
-CORS_ORIGINS=http://localhost:3000,http://localhost:8000
+CORS_ORIGINS=http://localhost:3000,http://localhost:8000,http://localhost:8001,http://localhost:5173
 ```
 
 ---
@@ -192,11 +194,25 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:8000
 
 ---
 
+## 🤝 How we built this with Codex + GPT-5.6
+
+> **Required for judging — please complete the placeholders below with your real details before submitting.**
+
+**Codex Session ID:** `<!-- TODO: paste your /feedback Codex Session ID for the thread where core functionality was built -->`
+
+We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as the product's AI engine:
+
+- **Where Codex accelerated us:** `<!-- TODO: e.g. scaffolding the FastAPI routes, writing the event schema + tests, wiring the frontend upload flow to the API -->`
+- **Key decisions we made (not Codex):** `<!-- TODO: e.g. the standard event schema, night-timeline UX, the sleep-quality scoring model, the OpenAI-only architecture -->`
+- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled video frames for visible movement, adult presence, and sleep-state cues (`app/services/openai_analyzer.py`). Audio crying detection and natural-language summary generation remain tracked integration work before submission.
+
+---
+
 ## 🏆 Built For
 
-**DevPost Hackathon** — AI for Good track  
-**Timeline**: 6 days  
-**Team**: ----
+**[OpenAI Build Week](https://openai.devpost.com/)** — track: *Apps for Your Life*  
+**Submission deadline**: July 21, 2026, 5:00 PM PT  
+**Team** (3 members): `<!-- TODO: Member 1 (Representative — registers & submits on Devpost), Member 2, Member 3 -->`
 
 ---
 

@@ -14,8 +14,9 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app /app/backend/app
-COPY backend/app/config.py /app/backend/
 
-ENV PYTHONUNBUFFERED=1
+WORKDIR /app/backend
 
-CMD ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/backend
+
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
