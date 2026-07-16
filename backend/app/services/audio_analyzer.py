@@ -54,9 +54,11 @@ class AudioAnalyzer:
             
             return {
                 "mfcc": mfcc.mean(axis=1).tolist(),
-                "energy": energy.mean(),
-                "spectral_centroid": spectral_centroid.mean()
+                "energy": float(energy.mean()),
+                "spectral_centroid": float(spectral_centroid.mean())
             }
         except ImportError:
-            print("librosa not installed - skipping audio features")
+            return {}
+        except Exception as e:
+            print(f"Error extracting audio features: {e}")
             return {}
