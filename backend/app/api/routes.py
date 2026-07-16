@@ -263,7 +263,7 @@ async def process_video_task(video_id: str, file_path: str):
         
         # Extract frames
         frames, fps = video_processor.extract_frames(file_path)
-        
+
         # Detect movement in frames
         movement_events = video_processor.detect_movement(frames, fps) if fps > 0 else []
         adult_events = adult_detector.detect_adults(
@@ -272,7 +272,7 @@ async def process_video_task(video_id: str, file_path: str):
             frame_sample_rate=settings.FRAME_SAMPLE_RATE,
         )
 
-        # GPT vision supplements YOLO with crying/sleep context.
+        # Gemini vision supplements YOLO with crying/sleep context.
         frame_images = encode_frames_for_vision(frames)
         if frames and not frame_images:
             raise ValueError("Could not encode extracted video frames")
