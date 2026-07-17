@@ -10,7 +10,7 @@ from app.models.schemas import (
 )
 from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
-from app.services.gemini_analyzer import GeminiAnalyzer
+from backend.app.services.openai_analyzer import GeminiAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.config import settings
 import os
