@@ -10,7 +10,7 @@ from app.models.schemas import (
 )
 from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
-from backend.app.services.openai_analyzer import GeminiAnalyzer
+from app.services.openai_analyzer import OpenAIAnalyzer   # ← Changed
 from app.services.detection_engine import DetectionEngine
 from app.config import settings
 import os
@@ -89,8 +89,6 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
     
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
-    
-    analysis = db.query(Analysis).filter(Analysis.video_id == video_id).first()
     
     response = UploadProgressResponse(
         video_id=video_id,
@@ -202,7 +200,7 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
-        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)
+        openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)   # ← Changed to OpenAI
         detection_engine = DetectionEngine()
         
         # Get video duration
@@ -211,16 +209,19 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         db.commit()
         
         # Extract frames
-        frames, fps = video_processor.extract_frames(file_path)
+        result = video_processor.extract_frames(file_path)   # Better: use full result
+        frames = result.frames
+        fps = result.fps
         
         # Detect movement in frames
-        movement_events = video_processor.detect_movement(frames, fps)
+        movement_events = video_processor.detect_movement(result)   # Pass result object
         
-        # TODO: Call Gemini to analyze frames for crying, adult presence, sleep state
-        gemini_events = gemini_analyzer.analyze_video_frames([], fps)
+        # Use OpenAI Analyzer for vision analysis
+        frame_base64_list = video_processor.get_base64_frames_for_ai(result)  # Need this method
+        openai_events = openai_analyzer.analyze_video_frames(frame_base64_list, fps)
         
         # Merge all events
-        all_events = detection_engine.merge_events([movement_events, gemini_events])
+        all_events = detection_engine.merge_events([movement_events, openai_events])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
@@ -228,11 +229,9 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         # Build timeline
         timeline = detection_engine.build_timeline(all_events)
         
-        # Generate summary
-        summary = gemini_analyzer.generate_summary(all_events, stats)
-        
-        # Calculate sleep quality
-        sleep_quality = gemini_analyzer.calculate_sleep_quality(all_events, duration / 60)
+        # Generate summary + sleep quality using OpenAI
+        summary = openai_analyzer.generate_summary(all_events, stats)
+        sleep_quality = openai_analyzer.calculate_sleep_quality(all_events, duration / 60)
         
         # Save analysis to DB
         analysis = Analysis(
@@ -244,7 +243,7 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
             wake_ups=stats.get("wake_ups", 0),
             caregiver_visits=stats.get("caregiver_visits", 0),
             summary=summary,
-            events=[item.dict() for item in timeline]
+            events=[item.dict() for item in timeline]   # or item.model_dump() depending on Pydantic version
         )
         
         db.add(analysis)
@@ -253,7 +252,8 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         
     except Exception as e:
         video = db.query(Video).filter(Video.id == video_id).first()
-        video.processing_status = "error"
-        video.error_message = str(e)
-        db.commit()
+        if video:
+            video.processing_status = "error"
+            video.error_message = str(e)
+            db.commit()
         print(f"Error processing video {video_id}: {e}")
