@@ -1,8 +1,7 @@
 """API routes - main endpoints"""
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks
-from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
-from app.database.db import get_db
+from app.database.db import SessionLocal, get_db
 from app.database.models import Video, Analysis, AlertRule
 from app.models.schemas import (
     VideoAnalysisRequest, VideoAnalysisResponse, AlertRulesUpdate,
@@ -12,55 +11,66 @@ from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
 from app.services.openai_analyzer import OpenAIAnalyzer   # ← Changed
 from app.services.detection_engine import DetectionEngine
+from app.services.adult_detector import AdultDetector
 from app.config import settings
 import os
 import uuid
+import base64
 from pathlib import Path
+
+import cv2
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
+ALLOWED_EXTENSIONS = {".mp4"}
+ALLOWED_CONTENT_TYPES = {"video/mp4"}
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
 
-@router.post("/upload")
+
+@router.post("/upload", status_code=201)
 async def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: Session = Depends(get_db)
 ):
-    """
-    Upload a baby monitor video for analysis
-    Returns video_id for tracking progress
-    """
-    
-    # Generate unique ID
-    video_id = str(uuid.uuid4())
-    
-    # Validate file
+    """Upload an MP4 baby monitor video for analysis."""
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided")
     
-    if not file.filename.lower().endswith(('.mp4', '.mov', '.avi', '.mkv')):
-        raise HTTPException(status_code=400, detail="Video format not supported")
-    
-    # Save to disk
-    file_path = Path(settings.UPLOAD_DIR) / f"{video_id}_{file.filename}"
+    extension = Path(file.filename).suffix.lower()
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type '{extension}'. Only .mp4 is accepted.")
+
+    if file.content_type and file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported content-type '{file.content_type}'.")
+
+    video_id = str(uuid.uuid4())
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    
+    file_path = Path(settings.UPLOAD_DIR) / f"{video_id}{extension}"
+
+    max_bytes = settings.MAX_VIDEO_SIZE_MB * 1024 * 1024
+    bytes_written = 0
+
     try:
-        content = await file.read()
-        file_size_mb = len(content) / (1024 * 1024)
-        
-        if file_size_mb > settings.MAX_VIDEO_SIZE_MB:
-            raise HTTPException(
-                status_code=413,
-                detail=f"File too large. Max: {settings.MAX_VIDEO_SIZE_MB}MB"
-            )
-        
         with open(file_path, "wb") as f:
-            f.write(content)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    
-    # Create video record
+            while chunk := await file.read(UPLOAD_CHUNK_SIZE):
+                bytes_written += len(chunk)
+                if bytes_written > max_bytes:
+                    f.close()
+                    os.remove(file_path)
+                    raise HTTPException(status_code=413, detail=f"File too large. Max: {settings.MAX_VIDEO_SIZE_MB}MB")
+                f.write(chunk)
+    except HTTPException:
+        raise
+    except Exception as error:
+        if file_path.exists():
+            os.remove(file_path)
+        raise HTTPException(status_code=500, detail=f"Failed to save upload: {error}") from error
+
+    if bytes_written == 0:
+        os.remove(file_path)
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
     video = Video(
         id=video_id,
         filename=file.filename,
@@ -70,23 +80,22 @@ async def upload_video(
     db.add(video)
     db.commit()
     db.refresh(video)
-    
-    # Queue processing task
-    background_tasks.add_task(process_video_task, video_id, str(file_path), db)
-    
+
+    background_tasks.add_task(process_video_task, video_id, str(file_path))
+
     return {
         "video_id": video_id,
+        "analysis_id": video_id,
         "status": "queued",
         "filename": file.filename,
+        "size_bytes": bytes_written,
         "message": "Video queued for processing"
     }
 
 
 @router.get("/upload/{video_id}/status")
 async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
-    """Get processing status of a video"""
     video = db.query(Video).filter(Video.id == video_id).first()
-    
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
     
@@ -94,27 +103,21 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
         video_id=video_id,
         filename=video.filename,
         status=video.processing_status,
-        progress_percent=0 if video.processing_status == "queued" else 100 if video.processing_status == "completed" else 50,
-        current_step=video.processing_status
+        progress_percent=progress_by_status.get(video.processing_status, 0),
+        current_step=current_step_by_status.get(video.processing_status, video.processing_status),
     )
-    
-    return response
 
 
 @router.get("/analysis/{video_id}")
 async def get_analysis(video_id: str, db: Session = Depends(get_db)):
-    """Get completed analysis for a video"""
     analysis = db.query(Analysis).filter(Analysis.video_id == video_id).first()
-    
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
-    
-    timeline_items = analysis.events or []
-    
+
     return VideoAnalysisResponse(
         video_id=video_id,
         status="completed",
-        timeline=timeline_items,
+        timeline=analysis.events or [],
         summary=analysis.summary,
         stats={
             "total_sleep_minutes": analysis.total_sleep_minutes,
@@ -127,87 +130,55 @@ async def get_analysis(video_id: str, db: Session = Depends(get_db)):
     )
 
 
+# Other routes (alert rules, list videos) remain the same...
 @router.get("/alert-rules")
 async def get_alert_rules(db: Session = Depends(get_db)):
-    """Get current alert rules"""
     rules = db.query(AlertRule).all()
-    
-    return {
-        "rules": [
-            {
-                "rule_type": rule.rule_type,
-                "enabled": rule.enabled,
-                "threshold": rule.threshold,
-                "description": rule.description
-            }
-            for rule in rules
-        ]
-    }
+    return {"rules": [{"rule_type": r.rule_type, "enabled": r.enabled, 
+                       "threshold": r.threshold, "description": r.description} for r in rules]}
 
 
 @router.post("/alert-rules")
-async def update_alert_rules(
-    update: AlertRulesUpdate,
-    db: Session = Depends(get_db)
-):
-    """Update alert rules"""
-    
-    # Clear and rebuild
+async def update_alert_rules(update: AlertRulesUpdate, db: Session = Depends(get_db)):
     db.query(AlertRule).delete()
-    
     for rule_data in update.rules:
-        rule = AlertRule(
-            rule_type=rule_data.rule_type,
-            enabled=rule_data.enabled,
-            threshold=rule_data.threshold,
-            description=rule_data.description
-        )
+        rule = AlertRule(**rule_data.dict())
         db.add(rule)
-    
     db.commit()
-    
     return {"status": "ok", "message": "Alert rules updated"}
 
 
 @router.get("/videos")
 async def list_videos(db: Session = Depends(get_db)):
-    """List all uploaded videos"""
     videos = db.query(Video).order_by(Video.upload_date.desc()).all()
-    
-    return {
-        "videos": [
-            {
-                "video_id": v.id,
-                "filename": v.filename,
-                "upload_date": v.upload_date.isoformat() if v.upload_date else None,
-                "status": v.processing_status
-            }
-            for v in videos
-        ]
-    }
+    return {"videos": [{"video_id": v.id, "filename": v.filename, 
+                        "upload_date": v.upload_date.isoformat() if v.upload_date else None,
+                        "status": v.processing_status} for v in videos]}
 
 
-# ===== Background Task =====
+# ==================== BACKGROUND TASK ====================
 
-async def process_video_task(video_id: str, file_path: str, db: Session):
-    """Background task to process video (runs after upload)"""
-    
+async def process_video_task(video_id: str, file_path: str):
+    """Background task that processes the video after upload."""
+    db = SessionLocal()
     try:
-        # Update status
         video = db.query(Video).filter(Video.id == video_id).first()
+        if not video:
+            return
+
         video.processing_status = "processing"
         db.commit()
-        
+
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
         openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)   # ← Changed to OpenAI
         detection_engine = DetectionEngine()
-        
-        # Get video duration
+
+        # Step 1: Get duration
         duration = video_processor.get_video_duration(file_path)
         video.duration_seconds = duration
         db.commit()
-        
+
         # Extract frames
         result = video_processor.extract_frames(file_path)   # Better: use full result
         frames = result.frames
@@ -225,8 +196,6 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
-        
-        # Build timeline
         timeline = detection_engine.build_timeline(all_events)
         
         # Generate summary + sleep quality using OpenAI
@@ -239,13 +208,13 @@ async def process_video_task(video_id: str, file_path: str, db: Session):
             sleep_quality_score=sleep_quality,
             total_sleep_minutes=stats.get("total_sleep_minutes", 0),
             crying_episodes=stats.get("crying_episodes", 0),
-            crying_total_minutes=stats.get("crying_total_minutes", 0),
+            crying_total_minutes=stats.get("total_crying_minutes", 0),
             wake_ups=stats.get("wake_ups", 0),
             caregiver_visits=stats.get("caregiver_visits", 0),
             summary=summary,
             events=[item.dict() for item in timeline]   # or item.model_dump() depending on Pydantic version
         )
-        
+
         db.add(analysis)
         video.processing_status = "completed"
         db.commit()

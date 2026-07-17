@@ -36,7 +36,7 @@ class DetectionEngine:
         """Calculate statistics from detected events"""
         cry_events = [e for e in events if e.event_type == "cry"]
         movement_events = [e for e in events if e.event_type == "movement"]
-        adult_events = [e for e in events if e.event_type == "adult"]
+        adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
         sleep_events = [e for e in events if e.event_type == "sleep"]
         
         # Calculate totals
@@ -69,6 +69,7 @@ class DetectionEngine:
                 "cry": ("Crying started", "Crying", "bg-cry"),
                 "movement": ("Movement detected", "Movement", "bg-move"),
                 "adult": ("Adult entered room", "Caregiver visit", "bg-adult"),
+                "adult_detected": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "sleep": ("Baby fell asleep", "Sleep", "bg-sleep"),
             }
             

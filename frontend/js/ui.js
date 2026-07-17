@@ -192,18 +192,33 @@ function updateTimeline(timelineItems) {
   if (!timeline || !timelineItems) return;
 
   timeline.innerHTML = timelineItems
-    .map(
-      (item) => `
+    .map((item) => {
+      const visualType = getTimelineVisualType(item.event_type);
+      return `
     <div class="t-item">
-      <div class="t-dot c-${item.event_type}" style="background: var(--glow-${item.event_type});"></div>
-      <div class="t-time">${item.time}</div>
-      <div class="t-label">${item.label}</div>
-      <div class="t-detail">${item.detail}</div>
-      <span class="t-badge ${item.badge_type}">${item.badge_type.replace('bg-', '').toUpperCase()}</span>
+      <div class="t-dot c-${visualType}" style="background: var(--glow-${visualType});"></div>
+      <div class="t-time">${escapeHtml(item.time)}</div>
+      <div class="t-label">${escapeHtml(item.label)}</div>
+      <div class="t-detail">${escapeHtml(item.detail)}</div>
+      <span class="t-badge ${escapeHtml(item.badge_type)}">${escapeHtml(item.badge_type.replace('bg-', '').toUpperCase())}</span>
     </div>
-  `
-    )
+  `;
+    })
     .join('');
+}
+
+function getTimelineVisualType(eventType) {
+  const visualTypeByEvent = {
+    adult: 'adult',
+    adult_detected: 'adult',
+    cry: 'cry',
+    crying_detected: 'cry',
+    movement: 'move',
+    movement_detected: 'move',
+    sleep: 'sleep',
+  };
+
+  return visualTypeByEvent[eventType] || eventType;
 }
 
 function updateSummary(summary) {
