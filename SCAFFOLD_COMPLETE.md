@@ -17,7 +17,7 @@ backend/
 ├── app/api/routes.py        All API endpoints (upload, analysis, alerts)
 ├── app/services/
 │   ├── video_processor.py   OpenCV — frame extraction & movement detection
-│   ├── audio_analyzer.py    Audio feature extraction (ready for Whisper)
+│   ├── audio_analyzer.py    librosa pitch/energy/timbre crying detection
 │   ├── openai_analyzer.py   GPT-5.6 integration (vision + LLM)
 │   └── detection_engine.py  Event merging, timeline building, scoring
 ├── app/models/
@@ -72,7 +72,7 @@ PROJECT_STRUCTURE.md         File tree + data flow
 
 2. **Implement Crying Detection** (`app/services/audio_analyzer.py`)
    - [ ] Extract audio from video (ffmpeg ready)
-   - [ ] Call Whisper API for transcription
+   - [x] Acoustic crying detection via librosa (pitch/energy/timbre)
    - [ ] Parse for crying-related audio cues
 
 3. **Wire Up UI → Backend** (`frontend/js/ui.js`)
@@ -167,7 +167,7 @@ Typography: Fraunces (serif) + Inter (sans) + JetBrains Mono (mono)
 
 ## ⏰ Recommended Schedule
 
-**Day 1–2**: Implement GPT-5.6 + Whisper  
+**Day 1–2**: Implement GPT-5.6 + audio crying detection  
 **Day 2–3**: Test E2E with real video  
 **Day 3–4**: UI refinements + mobile responsive  
 **Day 4–5**: Deploy to Render + Vercel  

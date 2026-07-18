@@ -33,20 +33,22 @@ Content-Type: multipart/form-data
 ```
 
 **Form Data:**
-- `file` (required): Video file (MP4, MOV, AVI, MKV)
+- `file` (required): Video file (MP4 or MOV)
 
-**Response:**
+**Response** (`201 Created`):
 ```json
 {
   "video_id": "550e8400-e29b-41d4-a716-446655440000",
+  "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
   "status": "queued",
   "filename": "nursery_night.mp4",
+  "size_bytes": 10485760,
   "message": "Video queued for processing"
 }
 ```
 
 **Errors:**
-- `400`: Invalid file format
+- `400`: Invalid file format, unsupported content-type, or empty file
 - `413`: File too large (max 500MB)
 - `500`: Server error during save
 
