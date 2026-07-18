@@ -216,8 +216,13 @@ async def list_videos(db: Session = Depends(get_db)):
 
 # ===== Background Task =====
 
-async def process_video_task(video_id: str, file_path: str):
+def process_video_task(video_id: str, file_path: str):
     """Background task to process video (runs after upload).
+
+    Deliberately a sync function: Starlette runs sync background tasks in a
+    threadpool, while an async one would run on the server's event loop and
+    freeze every other request (including the frontend's status polls) for
+    the entire duration of the heavy OpenCV/YOLO/librosa work below.
 
     Runs every available detector and merges their output into one
     timeline: OpenCV movement detection, YOLO adult presence, audio-based

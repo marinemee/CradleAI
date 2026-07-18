@@ -108,6 +108,26 @@ the boundary instead of deep in the pipeline.
 
 ---
 
+## Implementation status: internal vs canonical format
+
+The live pipeline currently passes lightweight internal `EventDetection`
+objects (float seconds, short event names) between detectors, and this
+canonical schema is the agreed **interchange/API format**. The mapping:
+
+| Internal (`EventDetection`)   | Canonical (`Event`)                     |
+| ----------------------------- | --------------------------------------- |
+| `timestamp: 202.0` (seconds)  | `timestamp: "00:03:22"` (HH:MM:SS)      |
+| `"movement"`                  | `"movement_detected"`                   |
+| `"adult"` / `"adult_detected"`| `"adult_detected"`                      |
+| `"cry"`                       | `"crying_detected"`                     |
+
+`Event.from_seconds(...)` and `seconds_to_timestamp(...)` convert internal
+values to canonical form, and `audio_analyzer.to_crying_event_payload(...)`
+shows the pattern for a detector. The `DetectionEngine` and frontend accept
+both spellings of the adult event so nothing is dropped either way.
+
+---
+
 ## Tests
 
 ```bash

@@ -10,7 +10,7 @@ Complete walkthrough from zero to functional prototype in ~30 minutes.
 - **Node.js 16+** (optional, if using Next.js instead of plain HTML)
 - **Git** (for version control)
 - **API Keys**:
-  - OpenAI (`https://platform.openai.com`) — GPT-5.6 (vision + language) and Whisper
+  - OpenAI (`https://platform.openai.com`) — GPT-5.6 (vision + language)
 
 ---
 
@@ -54,7 +54,7 @@ pip install -r requirements.txt
 # - SQLAlchemy + SQLite (database)
 # - OpenCV (video processing)
 # - librosa (audio features)
-# - openai (GPT-5.6 vision + language, Whisper audio)
+# - openai (GPT-5.6 vision + language)
 ```
 
 ❗ **Note**: Depending on your system, some packages (OpenCV, librosa) may require additional dependencies:
@@ -85,7 +85,7 @@ code .env  # VS Code
 
 **Required:**
 ```
-OPENAI_API_KEY=sk-...   (GPT-5.6 + Whisper)
+OPENAI_API_KEY=sk-...   (GPT-5.6)
 DATABASE_URL=sqlite:///./cradle_ai.db
 CORS_ORIGINS=http://localhost:3000,http://localhost:8000,http://localhost:8001,http://localhost:5173
 ```
@@ -299,7 +299,7 @@ curl http://localhost:8000/api/videos
 ## 🎯 Remaining Before Submission
 
 1. Run a 5–30 second sample video through the full upload flow with a real API key.
-2. Integrate the teammate-owned Whisper crying detector and GPT-5.6 summary generator.
+2. Implement the GPT-5.6 summary generator (`generate_summary` is the last remaining stub).
 3. Fill the README Codex Session ID, truthful Codex contribution notes, team names, and demo URL.
 4. Share the private repository with the two hackathon judging addresses.
 5. Verify the demo on a clean machine before submitting.

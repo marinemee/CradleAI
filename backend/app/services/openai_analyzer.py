@@ -186,9 +186,11 @@ class OpenAIAnalyzer:
         """Calculate a 0-100 sleep quality score from detected events."""
         score = 85
 
-        cry_events = [event for event in events if event.event_type == "cry"]
-        movement_events = [event for event in events if event.event_type == "movement"]
-        adult_events = [event for event in events if event.event_type == "adult"]
+        # Match both spellings each detector emits ("adult" from GPT vision,
+        # "adult_detected" from YOLO), mirroring DetectionEngine's handling.
+        cry_events = [e for e in events if e.event_type in {"cry", "crying_detected"}]
+        movement_events = [e for e in events if e.event_type in {"movement", "movement_detected"}]
+        adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
 
         if len(cry_events) > 3:
             score -= 10

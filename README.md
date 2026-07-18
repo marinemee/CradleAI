@@ -61,7 +61,7 @@ Visit `http://localhost:8001`
      ↓         ↓         ↓
   Video   Audio      OpenAI
   Proc.   Anal.      GPT-5.6
-  (OpenCV) (Whisper) (Vision+LLM)
+  (OpenCV) (librosa) (Vision+LLM)
 ```
 
 ---
@@ -91,7 +91,7 @@ cradleAI/
 │   │   │   └── routes.py     # API endpoints
 │   │   ├── services/
 │   │   │   ├── video_processor.py      # OpenCV
-│   │   │   ├── audio_analyzer.py       # Whisper
+│   │   │   ├── audio_analyzer.py       # librosa crying detection
 │   │   │   ├── openai_analyzer.py      # OpenAI GPT-5.6
 │   │   │   └── detection_engine.py     # Event logic
 │   │   ├── models/
@@ -137,7 +137,7 @@ cradleAI/
 ## 🔑 Environment Variables (.env)
 
 ```bash
-OPENAI_API_KEY=your_key   # GPT-5.6 (vision + language) + Whisper
+OPENAI_API_KEY=your_key   # GPT-5.6 (vision + language)
 DATABASE_URL=sqlite:///cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500
@@ -196,14 +196,14 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:8000,http://localhost:8001,h
 
 ## 🤝 How we built this with Codex + GPT-5.6
 
-> **Required for judging — please complete the placeholders below with your real details before submitting.**
+> **Team: review this section before submitting — expand it with any additional Codex sessions you used.**
 
-**Codex Session ID:** `<!-- TODO: paste your /feedback Codex Session ID for the thread where core functionality was built -->`
+**Codex Session ID:** `019f6a4a-a5e3-70d0-a562-577310890273`
 
 We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as the product's AI engine:
 
-- **Where Codex accelerated us:** `<!-- TODO: e.g. scaffolding the FastAPI routes, writing the event schema + tests, wiring the frontend upload flow to the API -->`
-- **Key decisions we made (not Codex):** `<!-- TODO: e.g. the standard event schema, night-timeline UX, the sleep-quality scoring model, the OpenAI-only architecture -->`
+- **Where Codex accelerated us:** Codex implemented the GPT-5.6 vision integration (`analyze_video_frames` with strict JSON-schema output over sampled frames), connected the upload-to-analysis flow end to end (background processing with its own DB session, status polling, error surfacing), fixed the frontend API client so it runs in a plain browser, and hardened the upload pipeline (chunked streaming writes, size limits, cleanup on failure).
+- **Key decisions we made (not Codex):** the OpenAI-only architecture, the standard event schema shared by every detector, the multi-detector design (OpenCV movement + YOLOv8 adult presence + librosa audio crying + GPT-5.6 vision as a complementary signal), the night-timeline UX and staged upload flow, and the sleep-quality scoring model.
 - **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled nursery frames and returns structured, confidence-scored events for adult presence, visible crying cues, and sleep state (`app/services/openai_analyzer.py`). These vision cues run alongside dedicated detectors — OpenCV frame-diff for movement, YOLOv8 for adult presence, and audio pitch/energy/timbre analysis for crying — merged into one timeline (`app/services/detection_engine.py`). The natural-language night summary remains tracked integration work before submission.
 
 ---
@@ -212,7 +212,7 @@ We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as t
 
 **[OpenAI Build Week](https://openai.devpost.com/)** — track: *Apps for Your Life*  
 **Submission deadline**: July 21, 2026, 5:00 PM PT  
-**Team** (3 members): `<!-- TODO: Member 1 (Representative — registers & submits on Devpost), Member 2, Member 3 -->`
+**Team** (3 members): [@marinemee](https://github.com/marinemee) · [@Intechgent](https://github.com/Intechgent) · [@stolen-yellowteeth](https://github.com/stolen-yellowteeth) <!-- replace handles with real names if you prefer; the Devpost Representative submits for the team -->
 
 ---
 
