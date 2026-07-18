@@ -17,9 +17,6 @@ class Settings:
     # Gemini API
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     
-    # OpenAI (Whisper fallback)
-    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-    
     # File upload
     UPLOAD_DIR = os.getenv("UPLOAD_DIR", "./uploads")
     MAX_VIDEO_SIZE_MB = int(os.getenv("MAX_VIDEO_SIZE_MB", "500"))

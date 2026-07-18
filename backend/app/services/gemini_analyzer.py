@@ -1,11 +1,11 @@
-"""OpenAI GPT-5.6 integration for video and event analysis."""
+"""Gemini integration for video and event analysis."""
 
 import json
 from typing import Any, List, Optional
 
 from app.models.schemas import EventDetection
 
-GPT_MODEL = "gpt-5.6"
+GEMINI_MODEL = "gemini-1.5-flash"
 MAX_VISION_FRAMES = 10
 
 EVENTS_RESPONSE_SCHEMA = {
@@ -41,12 +41,12 @@ EVENTS_RESPONSE_SCHEMA = {
 }
 
 
-class OpenAIAnalyzer:
-    """Handle GPT-5.6 vision and language calls for the analysis pipeline."""
+class GeminiAnalyzer:
+    """Handle Gemini vision and language calls for the analysis pipeline."""
 
     def __init__(self, api_key: str, client: Optional[Any] = None):
         self.api_key = api_key
-        self.model = GPT_MODEL
+        self.model = GEMINI_MODEL
         self._client_instance = client
 
     def _client(self):
@@ -54,18 +54,21 @@ class OpenAIAnalyzer:
         if self._client_instance is not None:
             return self._client_instance
         if not self.api_key:
-            raise ValueError("OPENAI_API_KEY is required for AI analysis")
+            raise ValueError("GEMINI_API_KEY is required for AI analysis")
 
-        from openai import OpenAI
+        import google.generativeai as genai
 
-        self._client_instance = OpenAI(api_key=self.api_key)
+        genai.configure(api_key=self.api_key)
+        self._client_instance = genai.GenerativeModel(self.model)
         return self._client_instance
 
     @staticmethod
-    def _data_url(image: str) -> str:
+    def _image_part(image: str) -> dict:
+        """Build a Gemini inline_data image part from a base64 string
+        (with or without a data: URL prefix)."""
         if image.startswith("data:"):
-            return image
-        return f"data:image/jpeg;base64,{image}"
+            image = image.split(",", 1)[1]
+        return {"mime_type": "image/jpeg", "data": image}
 
     @staticmethod
     def _sample_indices(frame_count: int, limit: int) -> List[int]:
@@ -77,16 +80,17 @@ class OpenAIAnalyzer:
 
     @staticmethod
     def _response_text(response: Any) -> str:
-        output_text = getattr(response, "output_text", None)
-        if output_text:
-            return output_text
+        text = getattr(response, "text", None)
+        if text:
+            return text
 
-        output = getattr(response, "output", None) or []
-        for output_item in output:
-            for content_item in getattr(output_item, "content", None) or []:
-                text = getattr(content_item, "text", None)
-                if text:
-                    return text
+        candidates = getattr(response, "candidates", None) or []
+        for candidate in candidates:
+            content = getattr(candidate, "content", None)
+            for part in getattr(content, "parts", None) or []:
+                part_text = getattr(part, "text", None)
+                if part_text:
+                    return part_text
         return ""
 
     def analyze_video_frames(
@@ -103,47 +107,31 @@ class OpenAIAnalyzer:
         safe_interval = max(frame_interval, 1)
         selected_indices = self._sample_indices(len(frames_base64), MAX_VISION_FRAMES)
 
-        content = [
-            {
-                "type": "input_text",
-                "text": (
-                    "Analyze these ordered nursery-camera frames. The frame number and "
-                    "approximate timestamp are provided before each image. Detect only "
-                    "visible, evidence-based events: crying cues, an adult entering, "
-                    "the baby settling/falling asleep, or meaningful movement. Do not "
-                    "infer medical conditions. Return an event only when confidence is "
-                    "at least 0.55. Use the timestamp of the relevant frame in seconds."
-                ),
-            }
+        content: List[Any] = [
+            (
+                "Analyze these ordered nursery-camera frames. The frame number and "
+                "approximate timestamp are provided before each image. Detect only "
+                "visible, evidence-based events: crying cues, an adult entering, "
+                "the baby settling/falling asleep, or meaningful movement. Do not "
+                "infer medical conditions. Return an event only when confidence is "
+                "at least 0.55. Use the timestamp of the relevant frame in seconds."
+            )
         ]
 
         for frame_index in selected_indices:
             timestamp = frame_index * safe_interval / safe_fps
-            content.append(
-                {
-                    "type": "input_text",
-                    "text": f"Frame {frame_index + 1}; approximate timestamp {timestamp:.2f}s.",
-                }
-            )
-            content.append(
-                {
-                    "type": "input_image",
-                    "image_url": self._data_url(frames_base64[frame_index]),
-                }
-            )
+            content.append(f"Frame {frame_index + 1}; approximate timestamp {timestamp:.2f}s.")
+            content.append(self._image_part(frames_base64[frame_index]))
 
-        response = self._client().responses.create(
-            model=self.model,
-            input=[{"role": "user", "content": content}],
-            text={
-                "format": {
-                    "type": "json_schema",
-                    "name": "cradle_ai_events",
-                    "strict": True,
-                    "schema": EVENTS_RESPONSE_SCHEMA,
-                }
-            },
-            max_output_tokens=2000,
+        import google.generativeai as genai
+
+        response = self._client().generate_content(
+            content,
+            generation_config=genai.types.GenerationConfig(
+                response_mime_type="application/json",
+                response_schema=EVENTS_RESPONSE_SCHEMA,
+                max_output_tokens=2000,
+            ),
         )
 
         response_text = self._response_text(response)
@@ -180,7 +168,7 @@ class OpenAIAnalyzer:
         self, events: List[EventDetection], stats: dict, audio_path: Optional[str] = None
     ) -> str:
         """Generate a parent-friendly night summary from detected events."""
-        return "Overall a settled night. [GPT-5.6 summary will be generated here]"
+        return "Overall a settled night. [Gemini summary will be generated here]"
 
     def calculate_sleep_quality(self, events: List[EventDetection], duration_minutes: float) -> int:
         """Calculate a 0-100 sleep quality score from detected events."""

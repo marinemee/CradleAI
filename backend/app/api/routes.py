@@ -9,7 +9,7 @@ from app.models.schemas import (
 )
 from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
-from app.services.openai_analyzer import OpenAIAnalyzer   # ← Changed
+from app.services.gemini_analyzer import GeminiAnalyzer   # ← Changed
 from app.services.detection_engine import DetectionEngine
 from app.services.adult_detector import AdultDetector
 from app.config import settings
@@ -171,7 +171,7 @@ async def process_video_task(video_id: str, file_path: str):
 
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
-        openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)   # ← Changed to OpenAI
+        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)   # ← Changed to Gemini
         detection_engine = DetectionEngine()
 
         # Step 1: Get duration
@@ -187,20 +187,20 @@ async def process_video_task(video_id: str, file_path: str):
         # Detect movement in frames
         movement_events = video_processor.detect_movement(result)   # Pass result object
         
-        # Use OpenAI Analyzer for vision analysis
+        # Use Gemini Analyzer for vision analysis
         frame_base64_list = video_processor.get_base64_frames_for_ai(result)  # Need this method
-        openai_events = openai_analyzer.analyze_video_frames(frame_base64_list, fps)
+        gemini_events = gemini_analyzer.analyze_video_frames(frame_base64_list, fps)
         
         # Merge all events
-        all_events = detection_engine.merge_events([movement_events, openai_events])
+        all_events = detection_engine.merge_events([movement_events, gemini_events])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
         timeline = detection_engine.build_timeline(all_events)
         
-        # Generate summary + sleep quality using OpenAI
-        summary = openai_analyzer.generate_summary(all_events, stats)
-        sleep_quality = openai_analyzer.calculate_sleep_quality(all_events, duration / 60)
+        # Generate summary + sleep quality using Gemini
+        summary = gemini_analyzer.generate_summary(all_events, stats)
+        sleep_quality = gemini_analyzer.calculate_sleep_quality(all_events, duration / 60)
         
         # Save analysis to DB
         analysis = Analysis(
