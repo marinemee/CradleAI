@@ -1,65 +1,95 @@
 /**
- * UI Interactions for Cradle AI Dashboard
- * Handles user interactions and DOM updates
+ * UI interactions for Cradle AI.
+ * Handles the upload -> processing -> dashboard flow and paints API results.
  */
 
-// Current video state
 let currentVideoId = null;
 let pollInterval = null;
 
-// Initialize UI on page load
+const state = {
+  uploadStage: null,
+  processingStage: null,
+  dashboardStage: null,
+  fileInput: null,
+  statusDot: null,
+  statusText: null,
+  processingSub: null,
+  processingFill: null,
+};
+
 document.addEventListener('DOMContentLoaded', () => {
-  initializeUI();
+  cacheElements();
+  setupUploadControls();
   setupEventListeners();
-  optionallyLoadLastAnalysis();
+  if (!resumeLastAnalysis()) {
+    showUploadStage();
+  }
 });
 
-function initializeUI() {
-  // Setup dropzone
-  const dropzone = document.querySelector('.dropzone');
+function cacheElements() {
+  state.uploadStage = document.getElementById('uploadStage');
+  state.processingStage = document.getElementById('processingStage');
+  state.dashboardStage = document.getElementById('dashboardStage');
+  state.fileInput = document.getElementById('fileInput');
+  state.statusDot = document.getElementById('statusDot');
+  state.statusText = document.getElementById('statusText');
+  state.processingSub = document.getElementById('processingSub');
+  state.processingFill = document.getElementById('processingFill');
+}
+
+function setupUploadControls() {
+  const uploadDropzone = document.getElementById('dropzone');
+  const dashboardDropzone = document.getElementById('dropzoneAgain');
+  const chooseFileBtn = document.getElementById('chooseFileBtn');
+  const chooseFileBtnAgain = document.getElementById('chooseFileBtnAgain');
+
+  chooseFileBtn?.addEventListener('click', () => state.fileInput?.click());
+  chooseFileBtnAgain?.addEventListener('click', () => {
+    showUploadStage();
+    state.fileInput?.click();
+  });
+
+  state.fileInput?.addEventListener('change', async () => {
+    const [file] = state.fileInput.files;
+    if (file) {
+      await handleVideoUpload(file);
+      state.fileInput.value = '';
+    }
+  });
+
+  setupDropzone(uploadDropzone);
+  setupDropzone(dashboardDropzone);
+}
+
+function setupDropzone(dropzone) {
   if (!dropzone) return;
 
-  dropzone.addEventListener('dragover', (e) => {
-    e.preventDefault();
+  dropzone.addEventListener('click', (event) => {
+    if (!event.target.closest('button')) {
+      state.fileInput?.click();
+    }
+  });
+
+  dropzone.addEventListener('dragover', (event) => {
+    event.preventDefault();
     dropzone.style.borderColor = 'var(--baby-300)';
     dropzone.style.background = 'rgba(27, 42, 92, 0.6)';
   });
 
-  dropzone.addEventListener('dragleave', () => {
-    dropzone.style.borderColor = 'rgba(169, 216, 245, 0.35)';
-    dropzone.style.background = 'linear-gradient(180deg, rgba(27, 42, 92, 0.4), rgba(11, 19, 48, 0.4))';
-  });
+  dropzone.addEventListener('dragleave', () => resetDropzone(dropzone));
 
-  dropzone.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    dropzone.style.borderColor = 'rgba(169, 216, 245, 0.35)';
-    dropzone.style.background = 'linear-gradient(180deg, rgba(27, 42, 92, 0.4), rgba(11, 19, 48, 0.4))';
+  dropzone.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    resetDropzone(dropzone);
 
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      await handleVideoUpload(files[0]);
+    const [file] = event.dataTransfer.files;
+    if (file) {
+      await handleVideoUpload(file);
     }
   });
-
-  // Setup button click
-  const btn = document.querySelector('.dz-btn');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'video/*';
-      input.addEventListener('change', async (e) => {
-        if (e.target.files.length > 0) {
-          await handleVideoUpload(e.target.files[0]);
-        }
-      });
-      input.click();
-    });
-  }
 }
 
 function setupEventListeners() {
-  // Alert threshold sliders
   document.querySelectorAll('.threshold input[type=range]').forEach((range) => {
     const label = range.parentElement.querySelector('.threshold-val');
     range.addEventListener('input', () => {
@@ -67,175 +97,180 @@ function setupEventListeners() {
     });
   });
 
-  // Alert rule switches
   document.querySelectorAll('.switch input[type=checkbox]').forEach((checkbox) => {
-    checkbox.addEventListener('change', (e) => {
-      console.log('Alert rule toggled:', e.target.checked);
-      // TODO: Save to backend
+    checkbox.addEventListener('change', (event) => {
+      console.log('Alert rule toggled:', event.target.checked);
     });
   });
 }
 
+const ACCEPTED_EXTENSIONS = ['.mp4', '.mov'];
+
 async function handleVideoUpload(file) {
+  const hasAcceptedExtension = ACCEPTED_EXTENSIONS.some((extension) =>
+    file.name.toLowerCase().endsWith(extension)
+  );
+  if (!file.type.includes('video') && !hasAcceptedExtension) {
+    showError('Please upload an MP4 or MOV video file.');
+    return;
+  }
+
   try {
-    if (!file || !file.type.startsWith('video/')) {
-      throw new Error('Please choose a video file.');
-    }
+    showProcessingStage('Uploading nursery video...', 5);
+    markProcessingStep(0);
 
-    stopPolling();
-
-    console.log('Uploading video:', file.name);
-
-    // Show loading state
-    showProcessingScreen();
-
-    // Upload
     const response = await api.uploadVideo(file);
-    currentVideoId = response.video_id;
+    currentVideoId = response.video_id || response.analysis_id;
     localStorage.setItem('cradle:lastVideoId', currentVideoId);
 
-    console.log('Video uploaded, ID:', currentVideoId);
-
-    // Poll for completion
+    setStatus('Processing video...', 'move');
     startPollingStatus();
   } catch (error) {
     console.error('Upload failed:', error);
     showError(`Upload failed: ${error.message}`);
+    showUploadStage();
   }
 }
 
 function startPollingStatus() {
-  stopPolling();
-  let pollCount = 0;
-  const maxPolls = 300; // 10 minutes max
+  clearExistingPoll();
 
-  const poll = async () => {
-    pollCount++;
+  let pollCount = 0;
+  const maxPolls = 300;
+
+  pollInterval = setInterval(async () => {
+    pollCount += 1;
 
     try {
       const status = await api.getUploadStatus(currentVideoId);
-      console.log('Status:', status);
-
       updateProcessingProgress(status);
 
       if (status.status === 'completed') {
-        stopPolling();
-        showAnalysisResults();
+        clearExistingPoll();
+        await showAnalysisResults();
       } else if (status.status === 'error') {
-        stopPolling();
+        clearExistingPoll();
         showError(status.current_step || 'Processing failed. Please try again.');
+        showUploadStage();
       } else if (pollCount > maxPolls) {
-        stopPolling();
+        clearExistingPoll();
         showError('Processing took too long. Please try again.');
-      } else {
-        pollInterval = setTimeout(poll, 2000);
+        showUploadStage();
       }
     } catch (error) {
       console.error('Polling error:', error);
-      if (pollCount <= maxPolls) {
-        pollInterval = setTimeout(poll, 2000);
-      }
     }
-  };
-
-  poll();
-}
-
-function stopPolling() {
-  if (pollInterval) {
-    clearTimeout(pollInterval);
-    pollInterval = null;
-  }
-}
-
-function showProcessingScreen() {
-  const title = document.querySelector('.dz-text-title');
-  const subtitle = document.querySelector('.dz-text-sub');
-  if (title) title.textContent = 'Reading your night';
-  if (subtitle) subtitle.textContent = 'Uploading footage and preparing the AI timeline…';
-  setProgressBar(0, { show: true });
+  }, 2000);
 }
 
 function updateProcessingProgress(status) {
-  console.log('Progress:', status.progress_percent, status.current_step);
-  const title = document.querySelector('.dz-text-title');
-  const subtitle = document.querySelector('.dz-text-sub');
-  if (title) title.textContent = `${status.progress_percent}% analyzed`;
-  if (subtitle) subtitle.textContent = status.current_step || 'Processing video…';
-  setProgressBar(status.progress_percent);
-}
+  const percent = status.progress_percent ?? 0;
+  const stepText = status.current_step || 'Analyzing nursery video...';
 
-function setProgressBar(percent, { show } = {}) {
-  const bar = document.getElementById('dzProgress');
-  const fill = document.getElementById('dzProgressFill');
-  if (show && bar) bar.classList.remove('hidden');
-  if (fill) fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
-}
+  showProcessingStage(stepText, percent);
 
-function hideProgressBar() {
-  const bar = document.getElementById('dzProgress');
-  if (bar) bar.classList.add('hidden');
+  if (percent >= 75) {
+    markProcessingStep(3);
+  } else if (percent >= 50) {
+    markProcessingStep(2);
+  } else if (percent >= 20) {
+    markProcessingStep(1);
+  } else {
+    markProcessingStep(0);
+  }
 }
 
 async function showAnalysisResults() {
   try {
+    showProcessingStage('Loading analysis results...', 95);
     const analysis = await api.getAnalysis(currentVideoId);
-    console.log('Analysis:', analysis);
 
-    // Update UI with results
     updateStatsCards(analysis.stats);
     updateTimeline(analysis.timeline);
     updateSummary(analysis.summary);
     updateSleepScore(analysis.sleep_quality_score);
 
-    resetDropzone();
-    showToast('Night analysis is ready.', { type: 'success' });
-
-    // Show results screen
-    scrollToResults();
+    showDashboardStage();
   } catch (error) {
     console.error('Failed to load analysis:', error);
-    showError('Failed to load analysis results');
+    showError('Failed to load analysis results.');
+    showUploadStage();
   }
 }
 
-function resetDropzone() {
-  const title = document.querySelector('.dz-text-title');
-  const subtitle = document.querySelector('.dz-text-sub');
-  if (title) title.textContent = 'Upload nursery video';
-  if (subtitle) {
-    subtitle.textContent = 'MP4, MOV — up to 8 hours · audio track required for cry detection';
+function showUploadStage() {
+  clearExistingPoll();
+  currentVideoId = null;
+  localStorage.removeItem('cradle:lastVideoId');
+  state.uploadStage.style.display = 'block';
+  state.processingStage.style.display = 'none';
+  state.dashboardStage.style.display = 'none';
+  setStatus('No video uploaded yet', 'idle');
+  resetProcessingSteps();
+}
+
+function showProcessingStage(message, percent) {
+  state.uploadStage.style.display = 'none';
+  state.processingStage.style.display = 'block';
+  state.dashboardStage.style.display = 'none';
+
+  state.processingSub.textContent = message;
+  state.processingFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+}
+
+function showDashboardStage() {
+  state.uploadStage.style.display = 'none';
+  state.processingStage.style.display = 'none';
+  state.dashboardStage.style.display = 'block';
+  setStatus('Last night processed', 'adult');
+  markProcessingStep(4);
+}
+
+function markProcessingStep(activeIndex) {
+  const steps = document.querySelectorAll('#processingSteps .p-step');
+  steps.forEach((step, index) => {
+    step.classList.toggle('done', index < activeIndex);
+    step.classList.toggle('active', index === activeIndex);
+  });
+}
+
+function resetProcessingSteps() {
+  document.querySelectorAll('#processingSteps .p-step').forEach((step) => {
+    step.classList.remove('active', 'done');
+  });
+  if (state.processingFill) {
+    state.processingFill.style.width = '0%';
   }
-  hideProgressBar();
 }
 
 function updateStatsCards(stats) {
   if (!stats) return;
 
-  // Update sleep time
   const sleepCard = document.querySelector('.stat-card:nth-child(1) .stat-value');
   if (sleepCard) {
-    const hours = Math.floor(stats.total_sleep_minutes / 60);
-    const mins = Math.floor(stats.total_sleep_minutes % 60);
+    const hours = Math.floor((stats.total_sleep_minutes || 0) / 60);
+    const mins = Math.floor((stats.total_sleep_minutes || 0) % 60);
     sleepCard.textContent = `${hours}h ${mins}m`;
   }
 
-  // Update crying
   const cryCard = document.querySelector('.stat-card:nth-child(2) .stat-value');
   if (cryCard) {
-    cryCard.textContent = `${stats.crying_episodes} eps`;
+    cryCard.textContent = `${stats.crying_episodes || 0} episodes`;
   }
 
-  // Update movement
+  const cryLabel = document.querySelector('.stat-card:nth-child(2) .stat-label');
+  if (cryLabel) {
+    cryLabel.textContent = `Crying · ${Math.round(stats.crying_total_minutes || 0)}m total`;
+  }
+
   const moveCard = document.querySelector('.stat-card:nth-child(3) .stat-value');
   if (moveCard) {
-    moveCard.textContent = `${stats.wake_ups} wake-ups`;
+    moveCard.textContent = `${stats.wake_ups || 0} wake-ups`;
   }
 
-  // Update caregiver visits
   const adultCard = document.querySelector('.stat-card:nth-child(4) .stat-value');
   if (adultCard) {
-    adultCard.textContent = `${stats.caregiver_visits} visits`;
+    adultCard.textContent = `${stats.caregiver_visits || 0} visits`;
   }
 }
 
@@ -244,18 +279,35 @@ function updateTimeline(timelineItems) {
   if (!timeline || !timelineItems) return;
 
   timeline.innerHTML = timelineItems
-    .map(
-      (item) => `
-    <div class="t-item">
-      <div class="t-dot c-${item.event_type}" style="background: var(--glow-${item.event_type});"></div>
-      <div class="t-time">${escapeHtml(item.time)}</div>
-      <div class="t-label">${escapeHtml(item.label)}</div>
-      <div class="t-detail">${escapeHtml(item.detail)}</div>
-      <span class="t-badge ${escapeHtml(item.badge_type)}">${escapeHtml(item.badge_type.replace('bg-', '').toUpperCase())}</span>
-    </div>
-  `
-    )
+    .map((item) => {
+      const visualType = getTimelineVisualType(item.event_type);
+      const badgeLabel = item.badge_type ? item.badge_type.replace('bg-', '') : visualType;
+      return `
+        <div class="t-item">
+          <div class="t-dot c-${visualType}" style="background: var(--glow-${visualType});"></div>
+          <div class="t-time">${escapeHtml(item.time)}</div>
+          <div class="t-label">${escapeHtml(item.label)}</div>
+          <div class="t-detail">${escapeHtml(item.detail)}</div>
+          <span class="t-badge ${escapeHtml(item.badge_type || `bg-${visualType}`)}">${escapeHtml(badgeLabel)}</span>
+        </div>
+      `;
+    })
     .join('');
+}
+
+function getTimelineVisualType(eventType) {
+  const visualTypeByEvent = {
+    adult: 'adult',
+    adult_detected: 'adult',
+    adult_presence: 'adult',
+    cry: 'cry',
+    crying_detected: 'cry',
+    movement: 'move',
+    movement_detected: 'move',
+    sleep: 'sleep',
+  };
+
+  return visualTypeByEvent[eventType] || 'sleep';
 }
 
 function updateSummary(summary) {
@@ -266,27 +318,47 @@ function updateSummary(summary) {
 }
 
 function updateSleepScore(score) {
+  if (score === undefined || score === null) return;
+
   const scoreEl = document.querySelector('.sleep-score');
-  if (scoreEl && score !== undefined) {
+  if (scoreEl) {
     scoreEl.innerHTML = `${score}<span>/100</span>`;
   }
 
-  const scoreBar = document.querySelector('.score-fill');
-  if (scoreBar && score !== undefined) {
+  const scoreBar = document.querySelector('#dashboardStage .score-fill');
+  if (scoreBar) {
     scoreBar.style.width = `${score}%`;
   }
 }
 
-function scrollToResults() {
-  const mainGrid = document.querySelector('.main-grid');
-  if (mainGrid) {
-    mainGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+function setStatus(text, type) {
+  state.statusText.textContent = text;
+
+  const colors = {
+    idle: ['rgba(228, 243, 252, 0.3)', 'none'],
+    move: ['var(--glow-move)', '0 0 8px var(--glow-move)'],
+    adult: ['var(--glow-adult)', '0 0 8px var(--glow-adult)'],
+    cry: ['var(--glow-cry)', '0 0 8px var(--glow-cry)'],
+  };
+  const [background, shadow] = colors[type] || colors.idle;
+  state.statusDot.style.background = background;
+  state.statusDot.style.boxShadow = shadow;
+}
+
+function resetDropzone(dropzone) {
+  dropzone.style.borderColor = 'rgba(169, 216, 245, 0.35)';
+  dropzone.style.background = 'linear-gradient(180deg, rgba(27, 42, 92, 0.4), rgba(11, 19, 48, 0.4))';
+}
+
+function clearExistingPoll() {
+  if (pollInterval) {
+    clearInterval(pollInterval);
+    pollInterval = null;
   }
 }
 
 function showError(message) {
   console.error(message);
-  hideProgressBar();
   showToast(message, { type: 'error' });
 }
 
@@ -308,23 +380,33 @@ function showToast(message, { type = 'info', duration = 5000 } = {}) {
   toast.addEventListener('click', remove);
 }
 
-function optionallyLoadLastAnalysis() {
+function resumeLastAnalysis() {
   const savedVideoId = localStorage.getItem('cradle:lastVideoId');
-  if (!savedVideoId) return;
+  if (!savedVideoId) return false;
 
   currentVideoId = savedVideoId;
-  api.getUploadStatus(savedVideoId)
+  api
+    .getUploadStatus(savedVideoId)
     .then((status) => {
       if (status.status === 'completed') {
         return showAnalysisResults();
       }
       if (status.status === 'processing' || status.status === 'queued') {
-        showProcessingScreen();
+        setStatus('Processing video...', 'move');
+        showProcessingStage(status.current_step || 'Analyzing nursery video...', status.progress_percent ?? 0);
         startPollingStatus();
+      } else {
+        localStorage.removeItem('cradle:lastVideoId');
+        showUploadStage();
       }
       return null;
     })
-    .catch(() => localStorage.removeItem('cradle:lastVideoId'));
+    .catch(() => {
+      localStorage.removeItem('cradle:lastVideoId');
+      showUploadStage();
+    });
+
+  return true;
 }
 
 function escapeHtml(value) {

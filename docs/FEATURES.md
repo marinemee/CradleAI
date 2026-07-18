@@ -11,9 +11,9 @@ Complete breakdown of MVP features, UI/UX design system, and future roadmap.
 | Feature | Status | Tech | Notes |
 |---------|--------|------|-------|
 | **Video Upload** | ✅ | HTML5 Drag & Drop | Max 500MB, MP4/MOV/AVI |
-| **Crying Detection** | 🔄 | Whisper + GPT-5.6 | Phrase analysis + audio ML |
+| **Crying Detection** | ✅ | librosa (pitch/energy/timbre) + GPT-5.6 vision | Acoustic analysis, not phrase transcription |
 | **Movement Detection** | ✅ | OpenCV Frame Diff | Pixel change detection |
-| **Adult Detection** | 🔄 | GPT-5.6 Vision | Face/person identification |
+| **Adult Detection** | ✅ | YOLOv8 + GPT-5.6 Vision | Person detection, cooldown-limited events |
 | **Sleep State** | ✅ | Heuristic | (Quiet + no movement) |
 
 ### ✅ Analysis & Output (Phase 2)

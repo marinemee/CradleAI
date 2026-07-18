@@ -61,6 +61,10 @@ uploads/
 *.log
 logs/
 
+# ML artifacts
+runs/
+*.pt
+
 # OS
 .DS_Store
 Thumbs.db
