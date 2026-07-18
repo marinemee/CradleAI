@@ -9,7 +9,7 @@ from app.models.schemas import (
 )
 from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
-from app.services.openai_analyzer import OpenAIAnalyzer   # ← Changed
+from backend.app.services.gemini_analyzer import OpenAIAnalyzer   # ← Changed
 from app.services.detection_engine import DetectionEngine
 from app.services.adult_detector import AdultDetector
 from app.config import settings
