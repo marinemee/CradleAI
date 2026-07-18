@@ -15,7 +15,8 @@ cradleAI/
 │   │   ├── 📂 services/
 │   │   │   ├── __init__.py
 │   │   │   ├── video_processor.py       # OpenCV — extract frames, detect movement
-│   │   │   ├── audio_analyzer.py        # Whisper — crying detection
+│   │   │   ├── adult_detector.py        # YOLOv8 — person/adult presence
+│   │   │   ├── audio_analyzer.py        # librosa — pitch/energy/timbre crying detection
 │   │   │   ├── openai_analyzer.py       # GPT-5.6 — vision + LLM
 │   │   │   └── detection_engine.py      # Merge events, build timeline, calculate stats
 │   │   │
@@ -85,10 +86,12 @@ Backend (FastAPI)
 Processing Pipeline
     ├─ Video Processor (OpenCV)
     │   └─ Extract frames → Detect movement
-    ├─ Audio Analyzer (Whisper)
-    │   └─ Extract audio → Detect crying
+    ├─ Adult Detector (YOLOv8)
+    │   └─ Detect person presence in sampled frames
+    ├─ Audio Analyzer (librosa)
+    │   └─ Extract audio → Detect crying (pitch/energy/timbre)
     ├─ OpenAI Analyzer (GPT-5.6)
-    │   ├─ Vision → Detect crying, adult, sleep
+    │   ├─ Vision → Detect crying, adult, sleep (complementary signal)
     │   ├─ LLM → Generate summary
     │   └─ Calculate score
     └─ Detection Engine
@@ -136,8 +139,9 @@ Results returned to Frontend
 | **Frontend** | HTML5, CSS3, Vanilla JS | Beautiful UI with starfield theme |
 | **Backend Server** | FastAPI + Uvicorn | High-performance REST API |
 | **Video Processing** | OpenCV | Frame extraction, movement detection |
-| **Audio Analysis** | librosa, Whisper | Audio feature extraction, crying detection |
-| **AI/ML** | OpenAI GPT-5.6 | Multi-modal analysis (vision + language) |
+| **Adult Detection** | YOLOv8 (ultralytics) | Person presence in sampled frames |
+| **Audio Analysis** | librosa | Pitch/energy/timbre crying detection |
+| **AI/ML** | OpenAI GPT-5.6 | Multi-modal vision + language (complementary signal) |
 | **Database** | SQLite | Event storage, user config |
 | **Deployment** | Render (backend), Vercel (frontend) | Hosting |
 

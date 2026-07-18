@@ -123,14 +123,14 @@ cradleAI/
 ## ✨ MVP Features
 
 - ✅ **Video Upload** — Drag & drop interface with progress tracking
-- 🔄 **Crying Detection** — Whisper integration is still pending
+- ✅ **Crying Detection** — Audio pitch/energy/timbre analysis, plus GPT-5.6 vision cues
 - ✅ **Movement Detection** — OpenCV frame analysis
-- ✅ **Adult Detection** — GPT-5.6 vision
+- ✅ **Adult Detection** — YOLOv8 person detection, plus GPT-5.6 vision
 - ✅ **Timeline Generation** — Chronological event list
 - 🔄 **AI Summary** — summary generation is still pending
 - ✅ **Sleep Quality Score** — 0-100 calculated from events
 - ✅ **Alert Rules** — Configurable thresholds
-- ✅ **Beautiful UI** — Night theme with starfield animation
+- ✅ **Beautiful UI** — Night theme with starfield animation, staged upload/processing/dashboard flow
 
 ---
 
@@ -204,7 +204,7 @@ We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as t
 
 - **Where Codex accelerated us:** `<!-- TODO: e.g. scaffolding the FastAPI routes, writing the event schema + tests, wiring the frontend upload flow to the API -->`
 - **Key decisions we made (not Codex):** `<!-- TODO: e.g. the standard event schema, night-timeline UX, the sleep-quality scoring model, the OpenAI-only architecture -->`
-- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled nursery frames and returns structured, confidence-scored events for adult presence, visible crying cues, and sleep state (`app/services/openai_analyzer.py`). Whisper-based audio crying detection and the natural-language night summary remain tracked integration work before submission.
+- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled nursery frames and returns structured, confidence-scored events for adult presence, visible crying cues, and sleep state (`app/services/openai_analyzer.py`). These vision cues run alongside dedicated detectors — OpenCV frame-diff for movement, YOLOv8 for adult presence, and audio pitch/energy/timbre analysis for crying — merged into one timeline (`app/services/detection_engine.py`). The natural-language night summary remains tracked integration work before submission.
 
 ---
 
