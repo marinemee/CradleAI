@@ -48,9 +48,12 @@
         <div class="dz-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 4V16M12 4L7 9M12 4L17 9" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V17" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div>
+        <div class="dz-body">
           <div class="dz-text-title">Upload nursery video</div>
           <div class="dz-text-sub">MP4, MOV — up to 8 hours · audio track required for cry detection</div>
+          <div class="dz-progress hidden" id="dzProgress">
+            <div class="dz-progress-fill" id="dzProgressFill"></div>
+          </div>
         </div>
         <button class="dz-btn">Choose file</button>
       </div>
@@ -201,6 +204,8 @@
 
   <footer>Cradle AI · by your team · night palette v1</footer>
 </div>
+
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
 <!-- External Scripts -->
 <script src="js/starfield.js"></script>

@@ -37,36 +37,76 @@ class VideoProcessor:
         cap.release()
         return sampled_frames, fps
     
-    def detect_movement(self, frames: List[np.ndarray], fps: float) -> List[EventDetection]:
+    def detect_movement(
+        self,
+        frames: List[np.ndarray],
+        fps: float,
+        min_event_gap_seconds: float = 3.0,
+    ) -> List[EventDetection]:
         """
-        Detect movement between consecutive frames
-        Returns list of movement events
+        Detect significant movement between consecutive frames.
+
+        Frames are blurred before differencing and the diff is thresholded
+        into a binary mask so single-pixel sensor noise does not register as
+        movement; only connected regions above a minimum area count. A
+        cooldown between events (min_event_gap_seconds) keeps one sustained
+        motion from producing a flood of near-duplicate events.
+
+        Returns list of movement events.
         """
-        if len(frames) < 2:
+        if len(frames) < 2 or fps <= 0:
             return []
-        
-        events = []
-        movement_threshold = 500  # Pixel change threshold
-        
+
+        events: List[EventDetection] = []
+        min_contour_area = 800  # Ignore small, noisy blobs
+        diff_threshold = 25  # Pixel intensity delta considered "changed"
+        frame_area = frames[0].shape[0] * frames[0].shape[1]
+        last_event_timestamp = None
+
         for i in range(1, len(frames)):
-            prev_gray = cv2.cvtColor(frames[i-1], cv2.COLOR_BGR2GRAY)
+            prev_gray = cv2.cvtColor(frames[i - 1], cv2.COLOR_BGR2GRAY)
             curr_gray = cv2.cvtColor(frames[i], cv2.COLOR_BGR2GRAY)
-            
-            # Compute difference
-            diff = cv2.absdiff(prev_gray, curr_gray)
-            movement_pixels = np.sum(diff > 30)  # Threshold for significant change
-            
-            if movement_pixels > movement_threshold:
-                timestamp = (i * self.frame_sample_rate) / fps
-                confidence = min(movement_pixels / 5000, 1.0)  # Normalize confidence
-                
-                events.append(EventDetection(
+
+            # Blur to smooth out sensor noise before differencing
+            prev_blur = cv2.GaussianBlur(prev_gray, (5, 5), 0)
+            curr_blur = cv2.GaussianBlur(curr_gray, (5, 5), 0)
+
+            diff = cv2.absdiff(prev_blur, curr_blur)
+            _, thresholded = cv2.threshold(diff, diff_threshold, 255, cv2.THRESH_BINARY)
+            thresholded = cv2.dilate(thresholded, None, iterations=2)
+
+            contours, _ = cv2.findContours(
+                thresholded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
+            moved_area = sum(
+                cv2.contourArea(contour)
+                for contour in contours
+                if cv2.contourArea(contour) >= min_contour_area
+            )
+
+            if moved_area <= 0:
+                continue
+
+            timestamp = (i * self.frame_sample_rate) / fps
+
+            if (
+                last_event_timestamp is not None
+                and timestamp - last_event_timestamp < min_event_gap_seconds
+            ):
+                continue
+
+            confidence = min(moved_area / (frame_area * 0.15), 1.0)
+
+            events.append(
+                EventDetection(
                     timestamp=timestamp,
                     event_type="movement",
-                    confidence=confidence,
-                    details="Motion detected in frame"
-                ))
-        
+                    confidence=round(confidence, 2),
+                    details="Motion detected in frame",
+                )
+            )
+            last_event_timestamp = timestamp
+
         return events
     
     def get_video_duration(self, video_path: str) -> float:
