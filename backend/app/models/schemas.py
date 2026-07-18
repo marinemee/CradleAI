@@ -12,6 +12,8 @@ class EventDetection(BaseModel):
     confidence: float  # 0.0 to 1.0
     duration: Optional[float] = None  # seconds (for cry/sleep)
     details: Optional[str] = None
+    source: Optional[str] = None  # detector that produced this observation
+    sources: Optional[List[str]] = None  # detectors merged into this event
 
 
 class TimelineItem(BaseModel):

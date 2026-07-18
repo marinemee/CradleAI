@@ -64,7 +64,8 @@ class VideoProcessor:
                     timestamp=timestamp,
                     event_type="movement",
                     confidence=confidence,
-                    details="Motion detected in frame"
+                    details="Motion detected in frame",
+                    source="opencv",
                 ))
         
         return events

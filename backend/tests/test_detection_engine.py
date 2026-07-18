@@ -52,3 +52,63 @@ def test_build_timeline_preserves_sorted_event_order():
 
     assert [item.event_type for item in timeline] == ["adult", "cry", "movement"]
     assert [item.time for item in timeline] == ["20:05", "20:06", "20:07"]
+
+
+def test_identical_events_merge():
+    events = DetectionEngine.merge_events([
+        [EventDetection(timestamp=10.0, event_type="adult", confidence=0.8, source="yolo")],
+        [EventDetection(timestamp=10.0, event_type="adult", confidence=0.7, source="openai")],
+    ])
+
+    assert len(events) == 1
+    assert events[0].timestamp == 10.0
+    assert events[0].duration is None
+    assert events[0].confidence == 0.8
+    assert events[0].sources == ["yolo", "openai"]
+
+
+def test_overlapping_events_merge():
+    events = DetectionEngine.merge_events([
+        [EventDetection(timestamp=10.0, event_type="adult_presence", confidence=0.8, duration=5.0, source="yolo")],
+        [EventDetection(timestamp=13.0, event_type="adult", confidence=0.91, duration=7.0, source="openai")],
+    ])
+
+    assert len(events) == 1
+    assert events[0].event_type == "adult"
+    assert events[0].timestamp == 10.0
+    assert events[0].duration == 10.0
+    assert events[0].confidence == 0.91
+    assert events[0].sources == ["yolo", "openai"]
+
+
+def test_same_event_type_far_apart_stays_separate():
+    events = DetectionEngine.merge_events([
+        [EventDetection(timestamp=10.0, event_type="movement", confidence=0.8)],
+        [EventDetection(timestamp=20.0, event_type="movement", confidence=0.9)],
+    ])
+
+    assert len(events) == 2
+    assert [event.timestamp for event in events] == [10.0, 20.0]
+
+
+def test_different_event_types_do_not_merge():
+    events = DetectionEngine.merge_events([
+        [EventDetection(timestamp=10.0, event_type="adult", confidence=0.8)],
+        [EventDetection(timestamp=10.0, event_type="movement", confidence=0.9)],
+    ])
+
+    assert len(events) == 2
+    assert {event.event_type for event in events} == {"adult", "movement"}
+
+
+def test_merged_event_preserves_highest_confidence():
+    events = DetectionEngine.merge_events([
+        [EventDetection(timestamp=10.0, event_type="adult_presence", confidence=0.8, duration=2.0)],
+        [EventDetection(timestamp=11.0, event_type="adult_presence", confidence=0.95, duration=4.0)],
+    ])
+
+    assert len(events) == 1
+    assert events[0].event_type == "adult"
+    assert events[0].timestamp == 10.0
+    assert events[0].duration == 5.0
+    assert events[0].confidence == 0.95

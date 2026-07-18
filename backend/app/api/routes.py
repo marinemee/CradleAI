@@ -243,24 +243,16 @@ async def process_video_task(video_id: str, file_path: str):
             fps,
             frame_interval=settings.FRAME_SAMPLE_RATE,
         )
-        adult_events = [event for event in vision_events if event.event_type == "adult"]
-        vision_cry_events = [event for event in vision_events if event.event_type == "cry"]
-        supplemental_events = [
-            event for event in vision_events
-            if event.event_type not in {"adult", "cry"}
-        ]
 
-        # Crying detection: audio detector plus visible crying cues from vision.
+        # Crying detection: audio detector output stays independent.
         audio_path = audio_analyzer.extract_audio(file_path)
         audio_cry_events = audio_analyzer.detect_crying(audio_path) if audio_path else []
-        crying_events = [*audio_cry_events, *vision_cry_events]
 
-        # Merge detector outputs into one chronological event stream.
+        # The engine owns normalization, deduplication, and timeline ordering.
         all_events = detection_engine.merge_events([
             movement_events,
-            adult_events,
-            crying_events,
-            supplemental_events,
+            vision_events,
+            audio_cry_events,
         ])
         
         # Calculate statistics

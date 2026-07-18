@@ -169,6 +169,7 @@ class OpenAIAnalyzer:
                         confidence=confidence,
                         duration=duration,
                         details=raw_event.get("details"),
+                        source="openai",
                     )
                 )
             except (KeyError, TypeError, ValueError):
