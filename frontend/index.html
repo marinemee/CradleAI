@@ -36,15 +36,19 @@
       <a href="#">Alerts</a>
       <a href="#">Reports</a>
     </nav>
-    <div class="status-pill"><span class="status-dot"></span> Last night processed · 7h 42m</div>
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">No video uploaded yet</span>
+    </div>
   </header>
 
+  <div id="uploadStage" class="upload-only">
   <section class="hero">
     <div>
       <div class="eyebrow">New upload</div>
       <h1>Watch the quiet hours,<br><em>without staying awake for them.</em></h1>
       <p class="hero-desc">Drop last night's nursery footage in and Cradle AI reads the room for you — every cry, every stir, every visit — and turns it into a summary you can read in under a minute.</p>
-      <div class="dropzone">
+      <div class="dropzone" id="dropzone">
         <div class="dz-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 4V16M12 4L7 9M12 4L17 9" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V17" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
@@ -52,7 +56,43 @@
           <div class="dz-text-title">Upload nursery video</div>
           <div class="dz-text-sub">MP4, MOV — up to 8 hours · audio track required for cry detection</div>
         </div>
-        <button class="dz-btn">Choose file</button>
+        <button class="dz-btn" id="chooseFileBtn" type="button">Choose file</button>
+        <input type="file" id="fileInput" accept="video/mp4,video/*" hidden>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <div id="processingStage">
+    <div class="processing-card">
+      <div class="processing-orb"></div>
+      <div class="processing-title">Analyzing your baby's night...</div>
+      <div class="processing-sub" id="processingSub">Uploading your nursery video.</div>
+      <div class="score-bar"><div class="score-fill" id="processingFill"></div></div>
+      <div class="processing-steps" id="processingSteps">
+        <div class="p-step" data-step="0"><span class="p-step-dot"></span> Saving video upload</div>
+        <div class="p-step" data-step="1"><span class="p-step-dot"></span> Extracting audio and sampled frames</div>
+        <div class="p-step" data-step="2"><span class="p-step-dot"></span> Detecting crying, movement, and visits</div>
+        <div class="p-step" data-step="3"><span class="p-step-dot"></span> Generating timeline and AI summary</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dashboardStage">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Latest upload</div>
+      <h1>Last night, <em>decoded.</em></h1>
+      <p class="hero-desc">Here's everything Cradle AI picked up from last night's nursery footage.</p>
+      <div class="dropzone" id="dropzoneAgain">
+        <div class="dz-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 4V16M12 4L7 9M12 4L17 9" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V17" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div>
+          <div class="dz-text-title">Upload another night</div>
+          <div class="dz-text-sub">MP4, MOV — up to 8 hours · audio track required for cry detection</div>
+        </div>
+        <button class="dz-btn" id="chooseFileBtnAgain" type="button">Choose file</button>
       </div>
     </div>
 
@@ -200,6 +240,7 @@
   </section>
 
   <footer>Cradle AI · by your team · night palette v1</footer>
+  </div>
 </div>
 
 <!-- External Scripts -->
