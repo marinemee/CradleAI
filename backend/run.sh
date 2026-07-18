@@ -10,8 +10,10 @@ source venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Copy .env from example
-cp .env.example .env
+# Copy .env from example (skip if it already exists, to avoid wiping saved keys)
+if [ ! -f ".env" ]; then
+    cp .env.example .env
+fi
 
 echo "Backend setup complete!"
 echo "To start: source venv/bin/activate && python app/main.py"
