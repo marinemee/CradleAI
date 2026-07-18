@@ -108,8 +108,7 @@ cradleAI/
 │   │   └── main.css          # All styles
 │   └── js/
 │       ├── api.js            # Backend calls
-│       ├── ui.js             # Interactions
-│       └── starfield.js      # Animations
+│       └── ui.js             # Interactions
 ├── docs/
 │   ├── SETUP.md
 │   ├── API.md

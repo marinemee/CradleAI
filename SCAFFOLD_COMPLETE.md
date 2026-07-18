@@ -38,8 +38,7 @@ frontend/
 ├── css/main.css             All styles — responsive + dark theme
 └── js/
     ├── api.js               REST client (calls FastAPI)
-    ├── ui.js                Interactions (drag-drop, polling, updates)
-    └── starfield.js         Shooting star animations
+    └── ui.js                Interactions (drag-drop, polling, updates)
 ```
 
 ### Documentation

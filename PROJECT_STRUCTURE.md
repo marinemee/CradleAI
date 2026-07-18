@@ -44,8 +44,7 @@ cradleAI/
 │   │
 │   ├── 📂 js/
 │   │   ├── api.js                       # API client (calls FastAPI)
-│   │   ├── ui.js                        # UI interactions (drag-drop, polling, updates)
-│   │   └── starfield.js                 # Shooting stars animation
+│   │   └── ui.js                        # UI interactions (drag-drop, polling, updates)
 │   │
 │   ├── 📂 assets/
 │   │   └── (for future: fonts, icons, images)

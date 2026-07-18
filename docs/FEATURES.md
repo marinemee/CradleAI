@@ -162,14 +162,6 @@ Nav → hidden
 --big: 0.45–0.9 opacity, 3.2s cycle
 ```
 
-**Shooting Stars** — Random trajectories
-```
---frequency: Every 3.5–9.5 seconds
---arc: 340px horizontal, 220px vertical
---duration: 1.1–1.9s
---easing: ease-out
-```
-
 ### Interactive
 
 **Dropzone Hover**
