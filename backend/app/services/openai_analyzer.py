@@ -89,14 +89,26 @@ class OpenAIAnalyzer:
                     return text
         return ""
 
+    def _has_client(self) -> bool:
+        return bool(self.api_key) or self._client_instance is not None
+
     def analyze_video_frames(
         self,
         frames_base64: List[str],
         fps: float,
         frame_interval: int = 1,
     ) -> List[EventDetection]:
-        """Analyze sampled JPEG frames and return normalized timeline events."""
+        """Analyze sampled JPEG frames and return normalized timeline events.
+
+        Degrades gracefully: without an API key (or if the API call fails)
+        it returns no vision events instead of failing the whole analysis,
+        so the OpenCV/YOLO/audio detectors still produce a usable timeline.
+        """
         if not frames_base64:
+            return []
+
+        if not self._has_client():
+            print("OPENAI_API_KEY not set; skipping GPT-5.6 vision analysis")
             return []
 
         safe_fps = fps if fps > 0 else 1.0
@@ -132,25 +144,33 @@ class OpenAIAnalyzer:
                 }
             )
 
-        response = self._client().responses.create(
-            model=self.model,
-            input=[{"role": "user", "content": content}],
-            text={
-                "format": {
-                    "type": "json_schema",
-                    "name": "cradle_ai_events",
-                    "strict": True,
-                    "schema": EVENTS_RESPONSE_SCHEMA,
-                }
-            },
-            max_output_tokens=2000,
-        )
+        try:
+            response = self._client().responses.create(
+                model=self.model,
+                input=[{"role": "user", "content": content}],
+                text={
+                    "format": {
+                        "type": "json_schema",
+                        "name": "cradle_ai_events",
+                        "strict": True,
+                        "schema": EVENTS_RESPONSE_SCHEMA,
+                    }
+                },
+                max_output_tokens=2000,
+            )
+        except Exception as error:
+            print(f"GPT-5.6 vision analysis failed; continuing without vision events: {error}")
+            return []
 
         response_text = self._response_text(response)
         if not response_text:
             return []
 
-        payload = json.loads(response_text)
+        try:
+            payload = json.loads(response_text)
+        except json.JSONDecodeError:
+            print("GPT-5.6 vision returned non-JSON output; skipping vision events")
+            return []
         events = payload.get("events", []) if isinstance(payload, dict) else []
         normalized_events = []
 
@@ -179,8 +199,66 @@ class OpenAIAnalyzer:
     def generate_summary(
         self, events: List[EventDetection], stats: dict, audio_path: Optional[str] = None
     ) -> str:
-        """Generate a parent-friendly night summary from detected events."""
-        return "Overall a settled night. [GPT-5.6 summary will be generated here]"
+        """Generate a parent-friendly night summary from detected events.
+
+        Uses GPT-5.6 when a client is available; otherwise (or if the call
+        fails) falls back to a deterministic summary assembled from the
+        detector statistics, so the pipeline always completes.
+        """
+        if not self._has_client():
+            return self._fallback_summary(stats)
+
+        event_lines = [
+            f"- {event.event_type} at {event.timestamp:.0f}s"
+            + (f" for {event.duration:.0f}s" if event.duration else "")
+            + (f" ({event.details})" if event.details else "")
+            for event in events[:40]
+        ]
+        prompt = (
+            "You are Cradle AI, a warm, reassuring baby-monitor assistant. "
+            "Write a 3-4 sentence summary of the baby's night for a tired parent. "
+            "Be specific about counts and durations, stay factual to the data, and "
+            "never give medical advice or diagnoses.\n\n"
+            f"Night statistics: {json.dumps(stats)}\n"
+            "Detected events (seconds from start of recording):\n"
+            + ("\n".join(event_lines) if event_lines else "- none detected")
+        )
+
+        try:
+            response = self._client().responses.create(
+                model=self.model,
+                input=[{"role": "user", "content": [{"type": "input_text", "text": prompt}]}],
+                max_output_tokens=300,
+            )
+            text = self._response_text(response).strip()
+            return text or self._fallback_summary(stats)
+        except Exception as error:
+            print(f"GPT-5.6 summary failed; using detector summary: {error}")
+            return self._fallback_summary(stats)
+
+    @staticmethod
+    def _fallback_summary(stats: dict) -> str:
+        """Deterministic summary from detector statistics (no API needed)."""
+        sleep_minutes = int(stats.get("total_sleep_minutes") or 0)
+        hours, minutes = divmod(sleep_minutes, 60)
+        crying_episodes = int(stats.get("crying_episodes") or 0)
+        crying_minutes = round(float(stats.get("total_crying_minutes") or 0), 1)
+        wake_ups = int(stats.get("wake_ups") or 0)
+        visits = int(stats.get("caregiver_visits") or 0)
+
+        parts = []
+        if sleep_minutes:
+            parts.append(f"Baby slept about {hours}h {minutes:02d}m.")
+        cry_text = (
+            f"{crying_episodes} crying episode{'s' if crying_episodes != 1 else ''}"
+            + (f" totalling {crying_minutes} min" if crying_minutes else "")
+            if crying_episodes
+            else "No crying detected"
+        )
+        parts.append(f"{cry_text}, {wake_ups} movement event{'s' if wake_ups != 1 else ''}, "
+                     f"and {visits} caregiver visit{'s' if visits != 1 else ''}.")
+        parts.append("(Detector summary; GPT-5.6 narrative unavailable.)")
+        return " ".join(parts)
 
     def calculate_sleep_quality(self, events: List[EventDetection], duration_minutes: float) -> int:
         """Calculate a 0-100 sleep quality score from detected events."""
