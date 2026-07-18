@@ -153,6 +153,7 @@ function showProcessingScreen() {
   const subtitle = document.querySelector('.dz-text-sub');
   if (title) title.textContent = 'Reading your night';
   if (subtitle) subtitle.textContent = 'Uploading footage and preparing the AI timeline…';
+  setProgressBar(0, { show: true });
 }
 
 function updateProcessingProgress(status) {
@@ -161,6 +162,19 @@ function updateProcessingProgress(status) {
   const subtitle = document.querySelector('.dz-text-sub');
   if (title) title.textContent = `${status.progress_percent}% analyzed`;
   if (subtitle) subtitle.textContent = status.current_step || 'Processing video…';
+  setProgressBar(status.progress_percent);
+}
+
+function setProgressBar(percent, { show } = {}) {
+  const bar = document.getElementById('dzProgress');
+  const fill = document.getElementById('dzProgressFill');
+  if (show && bar) bar.classList.remove('hidden');
+  if (fill) fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+}
+
+function hideProgressBar() {
+  const bar = document.getElementById('dzProgress');
+  if (bar) bar.classList.add('hidden');
 }
 
 async function showAnalysisResults() {
@@ -174,12 +188,25 @@ async function showAnalysisResults() {
     updateSummary(analysis.summary);
     updateSleepScore(analysis.sleep_quality_score);
 
+    resetDropzone();
+    showToast('Night analysis is ready.', { type: 'success' });
+
     // Show results screen
     scrollToResults();
   } catch (error) {
     console.error('Failed to load analysis:', error);
     showError('Failed to load analysis results');
   }
+}
+
+function resetDropzone() {
+  const title = document.querySelector('.dz-text-title');
+  const subtitle = document.querySelector('.dz-text-sub');
+  if (title) title.textContent = 'Upload nursery video';
+  if (subtitle) {
+    subtitle.textContent = 'MP4, MOV — up to 8 hours · audio track required for cry detection';
+  }
+  hideProgressBar();
 }
 
 function updateStatsCards(stats) {
@@ -258,9 +285,27 @@ function scrollToResults() {
 }
 
 function showError(message) {
-  // TODO: Show toast or modal with error
   console.error(message);
-  alert(message);
+  hideProgressBar();
+  showToast(message, { type: 'error' });
+}
+
+function showToast(message, { type = 'info', duration = 5000 } = {}) {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+
+  const remove = () => {
+    toast.classList.add('toast-leaving');
+    toast.addEventListener('animationend', () => toast.remove(), { once: true });
+  };
+
+  setTimeout(remove, duration);
+  toast.addEventListener('click', remove);
 }
 
 function optionallyLoadLastAnalysis() {
