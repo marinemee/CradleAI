@@ -60,3 +60,21 @@ def test_calculate_statistics_counts_adult_detected_as_caregiver_visit():
     ])
 
     assert stats["caregiver_visits"] == 1
+
+
+def test_temporal_context_links_movement_cry_likelihood_and_caregiver_visit():
+    context = DetectionEngine.build_temporal_context([
+        EventDetection(timestamp=42.0, event_type="movement", confidence=0.7),
+        EventDetection(
+            timestamp=48.0,
+            event_type="crying_likelihood",
+            confidence=0.82,
+            cry_likelihood=0.82,
+            confidence_type="heuristic_score",
+        ),
+        EventDetection(timestamp=55.0, event_type="adult_detected", confidence=0.9),
+    ])
+
+    assert context == [
+        "Audio cry likelihood increased after increased movement followed by a caregiver visit at 48s."
+    ]

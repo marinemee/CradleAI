@@ -292,6 +292,7 @@ function getTimelineVisualType(eventType) {
     adult_detected: 'adult',
     adult_presence: 'adult',
     cry: 'cry',
+    crying_likelihood: 'cry',
     crying_detected: 'cry',
     movement: 'move',
     movement_detected: 'move',

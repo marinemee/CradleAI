@@ -9,7 +9,7 @@ from app.models.schemas import (
 )
 from app.services.video_processor import VideoProcessor
 from app.services.audio_analyzer import AudioAnalyzer
-from app.services.gemini_analyzer import GeminiAnalyzer   # ← Changed
+from app.services.gemini_analyzer import GeminiAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.services.adult_detector import AdultDetector
 from app.config import settings
@@ -99,7 +99,20 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
     
-    response = UploadProgressResponse(
+    progress_by_status = {
+        "queued": 0,
+        "processing": 50,
+        "completed": 100,
+        "error": 100,
+    }
+    current_step_by_status = {
+        "queued": "Waiting to process",
+        "processing": "Analyzing video frames with Gemini",
+        "completed": "Analysis complete",
+        "error": video.error_message or "Processing failed",
+    }
+
+    return UploadProgressResponse(
         video_id=video_id,
         filename=video.filename,
         status=video.processing_status,
@@ -171,13 +184,24 @@ async def process_video_task(video_id: str, file_path: str):
 
         # Initialize services
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
-        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)   # ← Changed to Gemini
+        audio_analyzer = AudioAnalyzer()
+        gemini_analyzer = GeminiAnalyzer(api_key=settings.GEMINI_API_KEY)
+        adult_detector = AdultDetector(
+            model_path=settings.ADULT_DETECTOR_MODEL,
+            confidence_threshold=settings.ADULT_CONFIDENCE_THRESHOLD,
+            cooldown_seconds=settings.ADULT_DETECTION_COOLDOWN_SECONDS,
+        )
         detection_engine = DetectionEngine()
 
         # Step 1: Get duration
         duration = video_processor.get_video_duration(file_path)
         video.duration_seconds = duration
         db.commit()
+
+        # Crying is an audio-first event. If a clip has no usable audio track,
+        # continue with the visual pipeline but do not infer crying from frames.
+        audio_path = audio_analyzer.extract_audio(file_path)
+        cry_events = audio_analyzer.detect_crying(audio_path)
 
         # Extract frames
         result = video_processor.extract_frames(file_path)   # Better: use full result
@@ -186,20 +210,37 @@ async def process_video_task(video_id: str, file_path: str):
         
         # Detect movement in frames
         movement_events = video_processor.detect_movement(result)   # Pass result object
+        try:
+            adult_events = adult_detector.detect_adults(
+                [frame.image for frame in result.frames],
+                fps,
+                frame_sample_rate=result.sample_rate,
+            )
+        except Exception as error:
+            # Caregiver context enhances the narrative but is not required for
+            # cry-likelihood analysis when a local YOLO model is unavailable.
+            print(f"Adult detection skipped: {error}")
+            adult_events = []
         
-        # Use Gemini Analyzer for vision analysis
+        # Gemini vision supplements local movement detection with sleep context.
         frame_base64_list = video_processor.get_base64_frames_for_ai(result)  # Need this method
         gemini_events = gemini_analyzer.analyze_video_frames(frame_base64_list, fps)
         
         # Merge all events
-        all_events = detection_engine.merge_events([movement_events, gemini_events])
+        all_events = detection_engine.merge_events([
+            movement_events,
+            cry_events,
+            adult_events,
+            gemini_events,
+        ])
         
         # Calculate statistics
         stats = detection_engine.calculate_statistics(all_events)
         timeline = detection_engine.build_timeline(all_events)
+        temporal_context = detection_engine.build_temporal_context(all_events)
         
-        # Generate summary + sleep quality using Gemini
-        summary = gemini_analyzer.generate_summary(all_events, stats)
+        # Generate summary + sleep quality using Gemini.
+        summary = gemini_analyzer.generate_summary(all_events, stats, temporal_context)
         sleep_quality = gemini_analyzer.calculate_sleep_quality(all_events, duration / 60)
         
         # Save analysis to DB

@@ -1,48 +1,23 @@
-"""Gemini integration for video and event analysis."""
+"""Gemini vision integration for video and event analysis."""
 
+import base64
+import io
 import json
+import time
 from typing import Any, List, Optional
+
+from PIL import Image
 
 from app.models.schemas import EventDetection
 
-GEMINI_MODEL = "gemini-1.5-flash"
-MAX_VISION_FRAMES = 10
 
-EVENTS_RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "events": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "timestamp": {"type": "number"},
-                    "event_type": {
-                        "type": "string",
-                        "enum": ["cry", "adult", "sleep", "movement"],
-                    },
-                    "confidence": {"type": "number"},
-                    "duration": {"type": ["number", "null"]},
-                    "details": {"type": ["string", "null"]},
-                },
-                "required": [
-                    "timestamp",
-                    "event_type",
-                    "confidence",
-                    "duration",
-                    "details",
-                ],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["events"],
-    "additionalProperties": False,
-}
+GEMINI_MODEL = "gemini-3.5-flash"
+MAX_VISION_FRAMES = 6
+MAX_RETRIES = 3
 
 
 class GeminiAnalyzer:
-    """Handle Gemini vision and language calls for the analysis pipeline."""
+    """Analyze sampled nursery-camera frames with the Gemini API."""
 
     def __init__(self, api_key: str, client: Optional[Any] = None):
         self.api_key = api_key
@@ -50,7 +25,6 @@ class GeminiAnalyzer:
         self._client_instance = client
 
     def _client(self):
-        """Build the SDK client lazily so imports and offline tests stay lightweight."""
         if self._client_instance is not None:
             return self._client_instance
         if not self.api_key:
@@ -63,14 +37,6 @@ class GeminiAnalyzer:
         return self._client_instance
 
     @staticmethod
-    def _image_part(image: str) -> dict:
-        """Build a Gemini inline_data image part from a base64 string
-        (with or without a data: URL prefix)."""
-        if image.startswith("data:"):
-            image = image.split(",", 1)[1]
-        return {"mime_type": "image/jpeg", "data": image}
-
-    @staticmethod
     def _sample_indices(frame_count: int, limit: int) -> List[int]:
         if frame_count <= limit:
             return list(range(frame_count))
@@ -79,110 +45,111 @@ class GeminiAnalyzer:
         return [round(index * (frame_count - 1) / (limit - 1)) for index in range(limit)]
 
     @staticmethod
-    def _response_text(response: Any) -> str:
-        text = getattr(response, "text", None)
-        if text:
-            return text
+    def _parse_json(response_text: str) -> dict:
+        """Accept JSON even if Gemini wraps it in a Markdown code fence."""
+        text = response_text.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[1] if "\n" in text else ""
+            if text.rstrip().endswith("```"):
+                text = text.rstrip()[:-3]
+        payload = json.loads(text.strip())
+        return payload if isinstance(payload, dict) else {}
 
-        candidates = getattr(response, "candidates", None) or []
-        for candidate in candidates:
-            content = getattr(candidate, "content", None)
-            for part in getattr(content, "parts", None) or []:
-                part_text = getattr(part, "text", None)
-                if part_text:
-                    return part_text
-        return ""
+    @staticmethod
+    def _is_transient_error(error: Exception) -> bool:
+        message = str(error).lower()
+        return any(
+            indicator in message
+            for indicator in ("504", "deadline exceeded", "stream removed", "503", "unavailable")
+        )
 
-    def analyze_video_frames(
-        self,
-        frames_base64: List[str],
-        fps: float,
-        frame_interval: int = 1,
-    ) -> List[EventDetection]:
-        """Analyze sampled JPEG frames and return normalized timeline events."""
+    def _generate_content(self, content: Any, generation_config: dict):
+        """Retry only temporary Gemini service failures with short backoff."""
+        for attempt in range(MAX_RETRIES):
+            try:
+                return self._client().generate_content(content, generation_config=generation_config)
+            except Exception as error:
+                if not self._is_transient_error(error) or attempt == MAX_RETRIES - 1:
+                    raise
+                time.sleep(2**attempt)
+
+    def analyze_video_frames(self, frames_base64: List[str], fps: float) -> List[EventDetection]:
+        """Return sleep and visible movement events inferred from sampled frames."""
         if not frames_base64:
             return []
 
         safe_fps = fps if fps > 0 else 1.0
-        safe_interval = max(frame_interval, 1)
         selected_indices = self._sample_indices(len(frames_base64), MAX_VISION_FRAMES)
-
-        content: List[Any] = [
-            (
-                "Analyze these ordered nursery-camera frames. The frame number and "
-                "approximate timestamp are provided before each image. Detect only "
-                "visible, evidence-based events: crying cues, an adult entering, "
-                "the baby settling/falling asleep, or meaningful movement. Do not "
-                "infer medical conditions. Return an event only when confidence is "
-                "at least 0.55. Use the timestamp of the relevant frame in seconds."
-            )
+        parts: List[Any] = [
+            "Analyze these ordered nursery-camera frames. Detect only visible, "
+            "evidence-based events: a baby settling/falling asleep, "
+            "or meaningful movement. Do not infer crying from frames, do not infer "
+            "medical conditions, and do not identify people. Return JSON only, shaped "
+            "exactly as {\"events\": [...]}. Each event must have timestamp (seconds), "
+            "event_type (sleep or movement), confidence (0 to 1), duration (number or null), "
+            "and details (string or null). Return an event only when confidence is at least 0.55."
         ]
 
         for frame_index in selected_indices:
-            timestamp = frame_index * safe_interval / safe_fps
-            content.append(f"Frame {frame_index + 1}; approximate timestamp {timestamp:.2f}s.")
-            content.append(self._image_part(frames_base64[frame_index]))
+            timestamp = frame_index / safe_fps
+            parts.append(f"Frame {frame_index + 1}; approximate timestamp {timestamp:.2f}s.")
+            raw_image = base64.b64decode(frames_base64[frame_index])
+            image = Image.open(io.BytesIO(raw_image))
+            image.load()
+            parts.append(image)
 
-        import google.generativeai as genai
-
-        response = self._client().generate_content(
-            content,
-            generation_config=genai.types.GenerationConfig(
-                response_mime_type="application/json",
-                response_schema=EVENTS_RESPONSE_SCHEMA,
-                max_output_tokens=2000,
-            ),
-        )
-
-        response_text = self._response_text(response)
+        response = self._generate_content(parts, generation_config={"temperature": 0.2})
+        response_text = getattr(response, "text", "") or ""
         if not response_text:
             return []
 
-        payload = json.loads(response_text)
-        events = payload.get("events", []) if isinstance(payload, dict) else []
-        normalized_events = []
-
-        for raw_event in events:
+        payload = self._parse_json(response_text)
+        events = []
+        for raw_event in payload.get("events", []):
             try:
-                timestamp = max(0.0, float(raw_event["timestamp"]))
-                confidence = min(1.0, max(0.0, float(raw_event["confidence"])))
+                event_type = str(raw_event["event_type"])
+                if event_type not in {"sleep", "movement"}:
+                    continue
                 duration = raw_event.get("duration")
-                if duration is not None:
-                    duration = max(0.0, float(duration))
-
-                normalized_events.append(
-                    EventDetection(
-                        timestamp=timestamp,
-                        event_type=str(raw_event["event_type"]),
-                        confidence=confidence,
-                        duration=duration,
-                        details=raw_event.get("details"),
-                    )
-                )
+                events.append(EventDetection(
+                    timestamp=max(0.0, float(raw_event["timestamp"])),
+                    event_type=event_type,
+                    confidence=min(1.0, max(0.0, float(raw_event["confidence"]))),
+                    duration=max(0.0, float(duration)) if duration is not None else None,
+                    details=raw_event.get("details"),
+                    source="gemini_vision",
+                ))
             except (KeyError, TypeError, ValueError):
                 continue
-
-        return normalized_events
+        return events
 
     def generate_summary(
-        self, events: List[EventDetection], stats: dict, audio_path: Optional[str] = None
+        self,
+        events: List[EventDetection],
+        stats: dict,
+        temporal_context: Optional[List[str]] = None,
+        audio_path: Optional[str] = None,
     ) -> str:
-        """Generate a parent-friendly night summary from detected events."""
-        return "Overall a settled night. [Gemini summary will be generated here]"
+        """Generate a concise parent-friendly summary from detected event data."""
+        prompt = (
+            "Write a warm, concise nursery-monitoring summary based only on this "
+            f"event data: {json.dumps([event.model_dump() for event in events])}. "
+            f"Temporal context: {json.dumps(temporal_context or [])}. "
+            f"Statistics: {json.dumps(stats)}. Do not make medical claims. "
+            "Describe cry events as audio-based cry likelihood, never as a diagnosis."
+        )
+        response = self._generate_content(prompt, generation_config={"temperature": 0.3})
+        return (getattr(response, "text", "") or "Overall a settled night.").strip()
 
     def calculate_sleep_quality(self, events: List[EventDetection], duration_minutes: float) -> int:
-        """Calculate a 0-100 sleep quality score from detected events."""
+        """Calculate a deterministic 0-100 score from the detected events."""
         score = 85
-
-        cry_events = [event for event in events if event.event_type == "cry"]
-        movement_events = [event for event in events if event.event_type == "movement"]
-        adult_events = [event for event in events if event.event_type == "adult"]
-
+        cry_events = [
+            event for event in events
+            if event.event_type in {"cry", "crying_likelihood"}
+        ]
         if len(cry_events) > 3:
             score -= 10
-        if len(movement_events) > 5:
+        if len([event for event in events if event.event_type == "movement"]) > 5:
             score -= 5
-        if len(adult_events) > 2:
-            score -= 5
-
         return max(0, min(100, score))
