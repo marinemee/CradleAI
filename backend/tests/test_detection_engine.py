@@ -62,6 +62,51 @@ def test_calculate_statistics_counts_adult_detected_as_caregiver_visit():
     assert stats["caregiver_visits"] == 1
 
 
+def test_movement_episode_is_not_counted_as_wake_up_by_itself():
+    stats = DetectionEngine.calculate_statistics([
+        EventDetection(
+            timestamp=30.0,
+            event_type="movement",
+            confidence=0.4,
+            duration=3.0,
+            movement_intensity=0.4,
+        ),
+    ])
+
+    assert stats["movement_episodes"] == 1
+    assert stats["wake_ups"] == 0
+
+
+def test_wake_likelihood_created_from_sustained_movement_and_cry_context():
+    events = DetectionEngine.merge_events([
+        [
+            EventDetection(
+                timestamp=40.0,
+                event_type="movement",
+                confidence=0.7,
+                duration=18.0,
+                movement_intensity=0.7,
+            )
+        ],
+        [
+            EventDetection(
+                timestamp=48.0,
+                event_type="crying_likelihood",
+                confidence=0.82,
+                duration=8.0,
+                cry_likelihood=0.82,
+            )
+        ],
+    ])
+
+    wake_events = [event for event in events if event.event_type == "wake_up_likelihood"]
+
+    assert len(wake_events) == 1
+    assert wake_events[0].wake_likelihood is not None
+    assert wake_events[0].wake_likelihood >= 0.55
+    assert wake_events[0].baby_state in {"RESTLESS", "AWAKE"}
+
+
 def test_temporal_context_links_movement_cry_likelihood_and_caregiver_visit():
     context = DetectionEngine.build_temporal_context([
         EventDetection(timestamp=42.0, event_type="movement", confidence=0.7),

@@ -15,6 +15,10 @@ class EventDetection(BaseModel):
     source: Optional[str] = None
     cry_likelihood: Optional[float] = None
     peak_likelihood: Optional[float] = None
+    movement_intensity: Optional[float] = None
+    peak_movement: Optional[float] = None
+    wake_likelihood: Optional[float] = None
+    baby_state: Optional[str] = None
     confidence_type: Optional[str] = None
     signal_quality: Optional[str] = None
 
@@ -30,6 +34,10 @@ class TimelineItem(BaseModel):
     source: Optional[str] = None
     cry_likelihood: Optional[float] = None
     peak_likelihood: Optional[float] = None
+    movement_intensity: Optional[float] = None
+    peak_movement: Optional[float] = None
+    wake_likelihood: Optional[float] = None
+    baby_state: Optional[str] = None
     confidence_type: Optional[str] = None
     signal_quality: Optional[str] = None
 

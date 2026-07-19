@@ -29,6 +29,15 @@ class ExtractionResult:
     sample_rate: int
 
 
+@dataclass
+class MotionSample:
+    timestamp: float
+    score: float
+    diff_score: float
+    foreground_score: float
+    flow_score: float
+
+
 class VideoProcessor:
     def __init__(self, frame_sample_rate: int = 2):
         if frame_sample_rate < 1:
@@ -108,28 +117,156 @@ class VideoProcessor:
         if len(frames) < 2:
             return []
 
+        samples = self._score_motion_samples(frames)
+        return self._build_movement_episodes(samples)
+
+    def _score_motion_samples(self, frames: List[Frame]) -> List[MotionSample]:
+        """Score transitions with frame difference, background subtraction, and optical flow."""
+        back_sub = cv2.createBackgroundSubtractorMOG2(
+            history=12,
+            varThreshold=32,
+            detectShadows=False,
+        )
+        samples: List[MotionSample] = []
+        previous_gray = self._preprocess_motion_frame(frames[0].image)
+        back_sub.apply(previous_gray, learningRate=0.5)
+
+        for frame in frames[1:]:
+            current_gray = self._preprocess_motion_frame(frame.image)
+            diff_score = self._frame_difference_score(previous_gray, current_gray)
+            foreground_score = self._foreground_score(back_sub, current_gray)
+            flow_score = self._optical_flow_score(previous_gray, current_gray)
+            score = min(
+                1.0,
+                (diff_score * 0.35) + (foreground_score * 0.30) + (flow_score * 0.35),
+            )
+
+            samples.append(
+                MotionSample(
+                    timestamp=frame.timestamp,
+                    score=round(float(score), 3),
+                    diff_score=round(float(diff_score), 3),
+                    foreground_score=round(float(foreground_score), 3),
+                    flow_score=round(float(flow_score), 3),
+                )
+            )
+            previous_gray = current_gray
+
+        return samples
+
+    @staticmethod
+    def _preprocess_motion_frame(image: np.ndarray) -> np.ndarray:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        return cv2.GaussianBlur(gray, (5, 5), 0)
+
+    @staticmethod
+    def _frame_difference_score(previous_gray: np.ndarray, current_gray: np.ndarray) -> float:
+        diff = cv2.absdiff(previous_gray, current_gray)
+        changed_ratio = float(np.mean(diff > 25))
+        return min(changed_ratio / 0.08, 1.0)
+
+    @staticmethod
+    def _foreground_score(back_sub, current_gray: np.ndarray) -> float:
+        fgmask = back_sub.apply(current_gray, learningRate=0.2)
+        fgmask = cv2.medianBlur(fgmask, 5)
+        foreground_ratio = float(np.mean(fgmask > 0))
+        return min(foreground_ratio / 0.10, 1.0)
+
+    @staticmethod
+    def _optical_flow_score(previous_gray: np.ndarray, current_gray: np.ndarray) -> float:
+        flow = cv2.calcOpticalFlowFarneback(
+            previous_gray,
+            current_gray,
+            None,
+            0.5,
+            3,
+            15,
+            3,
+            5,
+            1.2,
+            0,
+        )
+        magnitude, _ = cv2.cartToPolar(flow[..., 0], flow[..., 1])
+        active_ratio = float(np.mean(magnitude > 0.75))
+        mean_magnitude = float(np.mean(magnitude))
+        return min((active_ratio / 0.08) * 0.7 + (mean_magnitude / 3.0) * 0.3, 1.0)
+
+    @staticmethod
+    def _build_movement_episodes(samples: List[MotionSample]) -> List[EventDetection]:
+        if not samples:
+            return []
+
+        movement_threshold = 0.24
+        gap_tolerance_seconds = 4.0
+        min_episode_duration = 1.0
         events: List[EventDetection] = []
-        movement_threshold = 500
+        current_episode: List[MotionSample] = []
+        previous_smoothed_score = 0.0
 
-        for previous, current in zip(frames, frames[1:]):
-            prev_gray = cv2.cvtColor(previous.image, cv2.COLOR_BGR2GRAY)
-            curr_gray = cv2.cvtColor(current.image, cv2.COLOR_BGR2GRAY)
+        for sample in samples:
+            smoothed_score = (0.65 * sample.score) + (0.35 * previous_smoothed_score)
+            previous_smoothed_score = smoothed_score
+            is_moving = smoothed_score >= movement_threshold
 
-            diff = cv2.absdiff(prev_gray, curr_gray)
-            movement_pixels = int(np.sum(diff > 30))
-
-            if movement_pixels > movement_threshold:
-                confidence = min(movement_pixels / 5000, 1.0)
-                events.append(
-                    EventDetection(
-                        timestamp=current.timestamp,
-                        event_type="movement",
-                        confidence=confidence,
-                        details="Motion detected in frame",
+            if is_moving:
+                current_episode.append(
+                    MotionSample(
+                        timestamp=sample.timestamp,
+                        score=round(float(smoothed_score), 3),
+                        diff_score=sample.diff_score,
+                        foreground_score=sample.foreground_score,
+                        flow_score=sample.flow_score,
                     )
                 )
+                continue
+
+            if current_episode:
+                next_gap = sample.timestamp - current_episode[-1].timestamp
+                if next_gap <= gap_tolerance_seconds:
+                    continue
+                VideoProcessor._append_movement_episode(
+                    events,
+                    current_episode,
+                    min_episode_duration,
+                )
+                current_episode = []
+
+        if current_episode:
+            VideoProcessor._append_movement_episode(events, current_episode, min_episode_duration)
 
         return events
+
+    @staticmethod
+    def _append_movement_episode(
+        events: List[EventDetection],
+        episode: List[MotionSample],
+        min_episode_duration: float,
+    ) -> None:
+        start_time = episode[0].timestamp
+        end_time = episode[-1].timestamp
+        duration = max(min_episode_duration, end_time - start_time)
+        intensity = sum(sample.score for sample in episode) / len(episode)
+        peak_movement = max(sample.score for sample in episode)
+
+        if duration < min_episode_duration and peak_movement < 0.45:
+            return
+
+        events.append(
+            EventDetection(
+                timestamp=start_time,
+                event_type="movement",
+                confidence=round(float(intensity), 2),
+                duration=round(float(duration), 1),
+                details=(
+                    "Movement episode from background subtraction and optical flow "
+                    f"analysis · Peak movement: {peak_movement:.2f}"
+                ),
+                source="opencv_motion_analyzer",
+                movement_intensity=round(float(intensity), 2),
+                peak_movement=round(float(peak_movement), 2),
+                confidence_type="heuristic_score",
+            )
+        )
 
     def get_video_duration(self, video_path: str) -> float:
         cap = cv2.VideoCapture(video_path)
