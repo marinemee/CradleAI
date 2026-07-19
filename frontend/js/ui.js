@@ -256,7 +256,12 @@ function updateStatsCards(stats) {
 
   const moveCard = document.querySelector('.stat-card:nth-child(3) .stat-value');
   if (moveCard) {
-    moveCard.textContent = `${stats.wake_ups || 0} wake-ups`;
+    moveCard.textContent = `${stats.wake_ups || 0} likely wake-ups`;
+  }
+
+  const moveLabel = document.querySelector('.stat-card:nth-child(3) .stat-label');
+  if (moveLabel) {
+    moveLabel.textContent = `Movement · ${stats.movement_episodes || 0} episodes`;
   }
 
   const adultCard = document.querySelector('.stat-card:nth-child(4) .stat-value');
@@ -296,6 +301,7 @@ function getTimelineVisualType(eventType) {
     crying_detected: 'cry',
     movement: 'move',
     movement_detected: 'move',
+    wake_up_likelihood: 'move',
     sleep: 'sleep',
   };
 

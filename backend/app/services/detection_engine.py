@@ -29,13 +29,78 @@ class DetectionEngine:
                 continue
             merged.append(event)
         
+        wake_events = DetectionEngine.build_wake_likelihood_events(merged)
+        merged.extend(wake_events)
+        merged.sort(key=lambda e: e.timestamp)
         return merged
+
+    @staticmethod
+    def build_wake_likelihood_events(events: List[EventDetection]) -> List[EventDetection]:
+        """Infer possible wake-ups from movement episodes plus nearby audio context."""
+        wake_events = []
+        movement_events = [event for event in events if event.event_type == "movement"]
+
+        for movement in movement_events:
+            intensity = movement.movement_intensity or movement.confidence
+            duration = movement.duration or 0.0
+            duration_score = min(duration / 20.0, 1.0)
+
+            nearby_cry = max(
+                [
+                    event.cry_likelihood or event.confidence
+                    for event in events
+                    if event.event_type == "crying_likelihood"
+                    and -10 <= event.timestamp - movement.timestamp <= 45
+                ],
+                default=0.0,
+            )
+
+            wake_likelihood = (
+                intensity * 0.40
+                + duration_score * 0.30
+                + nearby_cry * 0.30
+            )
+
+            if duration >= 20 or nearby_cry >= 0.70:
+                baby_state = "AWAKE"
+            elif duration >= 5 or intensity >= 0.55:
+                baby_state = "RESTLESS"
+            else:
+                baby_state = "LIGHT_SLEEP"
+
+            if wake_likelihood < 0.55:
+                continue
+
+            details = (
+                f"Wake-up likelihood from movement intensity {intensity:.2f}, "
+                f"duration {duration:.1f}s"
+            )
+            if nearby_cry:
+                details += f", and nearby cry likelihood {nearby_cry:.2f}"
+
+            wake_events.append(
+                EventDetection(
+                    timestamp=movement.timestamp,
+                    event_type="wake_up_likelihood",
+                    confidence=round(float(wake_likelihood), 2),
+                    duration=movement.duration,
+                    details=details,
+                    source="movement_temporal_analyzer",
+                    movement_intensity=round(float(intensity), 2),
+                    wake_likelihood=round(float(wake_likelihood), 2),
+                    baby_state=baby_state,
+                    confidence_type="heuristic_score",
+                )
+            )
+
+        return wake_events
     
     @staticmethod
     def calculate_statistics(events: List[EventDetection]) -> dict:
         """Calculate statistics from detected events"""
         cry_events = [e for e in events if e.event_type in {"cry", "crying_likelihood"}]
         movement_events = [e for e in events if e.event_type == "movement"]
+        wake_events = [e for e in events if e.event_type == "wake_up_likelihood"]
         adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
         sleep_events = [e for e in events if e.event_type == "sleep"]
         
@@ -47,7 +112,8 @@ class DetectionEngine:
             "total_sleep_minutes": total_sleep / 60,
             "crying_episodes": len(cry_events),
             "total_crying_minutes": total_crying / 60,
-            "wake_ups": len(movement_events),
+            "movement_episodes": len(movement_events),
+            "wake_ups": len(wake_events),
             "caregiver_visits": len(adult_events),
         }
     
@@ -69,6 +135,7 @@ class DetectionEngine:
                 "cry": ("Crying started", "Crying", "bg-cry"),
                 "crying_likelihood": ("High cry likelihood", "Audio cry", "bg-cry"),
                 "movement": ("Movement detected", "Movement", "bg-move"),
+                "wake_up_likelihood": ("Possible wake-up", "Wake likelihood", "bg-move"),
                 "adult": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "adult_detected": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "sleep": ("Baby fell asleep", "Sleep", "bg-sleep"),
@@ -90,6 +157,10 @@ class DetectionEngine:
                 source=event.source,
                 cry_likelihood=event.cry_likelihood,
                 peak_likelihood=event.peak_likelihood,
+                movement_intensity=event.movement_intensity,
+                peak_movement=event.peak_movement,
+                wake_likelihood=event.wake_likelihood,
+                baby_state=event.baby_state,
                 confidence_type=event.confidence_type,
                 signal_quality=event.signal_quality,
             ))
@@ -116,4 +187,11 @@ class DetectionEngine:
             if following_adult:
                 parts.append("followed by a caregiver visit")
             context.append(" ".join(parts) + f" at {cry_event.timestamp:.0f}s.")
+        for wake_event in (event for event in events if event.event_type == "wake_up_likelihood"):
+            if wake_event.baby_state == "AWAKE":
+                context.append(
+                    "Possible wake-up episode "
+                    f"at {wake_event.timestamp:.0f}s based on sustained movement"
+                    f" and state {wake_event.baby_state}."
+                )
         return context
