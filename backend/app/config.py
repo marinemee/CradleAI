@@ -1,8 +1,11 @@
 """Application configuration from environment variables"""
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# Always load the backend's local configuration, regardless of the directory
+# from which Uvicorn is started. Docker Compose still supplies environment vars.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 class Settings:
     """App settings - load from .env"""
@@ -25,7 +28,10 @@ class Settings:
     MAX_VIDEO_SIZE_MB = int(os.getenv("MAX_VIDEO_SIZE_MB", "500"))
     
     # CORS
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:8000").split(",")
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5500",
+    ).split(",")
     
     # Processing
     FRAME_SAMPLE_RATE = int(os.getenv("FRAME_SAMPLE_RATE", "2"))  # Every Nth frame

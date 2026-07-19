@@ -74,14 +74,25 @@ class VideoProcessor:
             sample_rate=self.frame_sample_rate,
         )
 
-    def get_base64_frames_for_ai(self, result: ExtractionResult, quality: int = 85) -> List[str]:
-        """Convert extracted frames to base64 JPEGs for GPT vision."""
+    def get_base64_frames_for_ai(
+        self, result: ExtractionResult, quality: int = 75, max_dimension: int = 768
+    ) -> List[str]:
+        """Convert sampled frames to compact base64 JPEGs for Gemini vision."""
         base64_frames: List[str] = []
         encode_params = [cv2.IMWRITE_JPEG_QUALITY, quality]
 
         for frame in result.frames:
-            rgb_image = cv2.cvtColor(frame.image, cv2.COLOR_BGR2RGB)
-            success, buffer = cv2.imencode(".jpg", rgb_image, encode_params)
+            image = frame.image
+            height, width = image.shape[:2]
+            longest_side = max(height, width)
+            if longest_side > max_dimension:
+                scale = max_dimension / longest_side
+                image = cv2.resize(
+                    image,
+                    (round(width * scale), round(height * scale)),
+                    interpolation=cv2.INTER_AREA,
+                )
+            success, buffer = cv2.imencode(".jpg", image, encode_params)
             if success:
                 b64 = base64.b64encode(buffer.tobytes()).decode("ascii")
                 base64_frames.append(b64)

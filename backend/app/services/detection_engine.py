@@ -34,7 +34,7 @@ class DetectionEngine:
     @staticmethod
     def calculate_statistics(events: List[EventDetection]) -> dict:
         """Calculate statistics from detected events"""
-        cry_events = [e for e in events if e.event_type == "cry"]
+        cry_events = [e for e in events if e.event_type in {"cry", "crying_likelihood"}]
         movement_events = [e for e in events if e.event_type == "movement"]
         adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
         sleep_events = [e for e in events if e.event_type == "sleep"]
@@ -67,6 +67,7 @@ class DetectionEngine:
             # Map event type to labels and badges
             label_map = {
                 "cry": ("Crying started", "Crying", "bg-cry"),
+                "crying_likelihood": ("High cry likelihood", "Audio cry", "bg-cry"),
                 "movement": ("Movement detected", "Movement", "bg-move"),
                 "adult": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "adult_detected": ("Adult entered room", "Caregiver visit", "bg-adult"),
@@ -85,7 +86,34 @@ class DetectionEngine:
                 label=label,
                 detail=detail,
                 confidence=event.confidence,
-                badge_type=badge_class
+                badge_type=badge_class,
+                source=event.source,
+                cry_likelihood=event.cry_likelihood,
+                peak_likelihood=event.peak_likelihood,
+                confidence_type=event.confidence_type,
+                signal_quality=event.signal_quality,
             ))
         
         return timeline
+
+    @staticmethod
+    def build_temporal_context(events: List[EventDetection]) -> List[str]:
+        """Create explainable event relationships for the parent summary."""
+        context = []
+        for cry_event in (event for event in events if event.event_type == "crying_likelihood"):
+            preceding_movement = any(
+                event.event_type == "movement" and 0 <= cry_event.timestamp - event.timestamp <= 30
+                for event in events
+            )
+            following_adult = any(
+                event.event_type in {"adult", "adult_detected"}
+                and 0 <= event.timestamp - cry_event.timestamp <= 90
+                for event in events
+            )
+            parts = ["Audio cry likelihood increased"]
+            if preceding_movement:
+                parts.append("after increased movement")
+            if following_adult:
+                parts.append("followed by a caregiver visit")
+            context.append(" ".join(parts) + f" at {cry_event.timestamp:.0f}s.")
+        return context

@@ -174,48 +174,9 @@ body {
   }
 }
 
-.shooting-star {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: var(--white);
-  box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.8);
-  opacity: 0;
-}
-
-.shooting-star::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 0;
-  width: 90px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.9), transparent);
-  transform: translateY(-50%);
-}
-
-@keyframes shoot {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0);
-  }
-  5% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-340px, 220px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .galaxy,
-  .stars-layer,
-  .shooting-star {
+  .stars-layer {
     animation: none !important;
   }
 }

@@ -12,6 +12,11 @@ class EventDetection(BaseModel):
     confidence: float  # 0.0 to 1.0
     duration: Optional[float] = None  # seconds (for cry/sleep)
     details: Optional[str] = None
+    source: Optional[str] = None
+    cry_likelihood: Optional[float] = None
+    peak_likelihood: Optional[float] = None
+    confidence_type: Optional[str] = None
+    signal_quality: Optional[str] = None
 
 
 class TimelineItem(BaseModel):
@@ -22,6 +27,11 @@ class TimelineItem(BaseModel):
     detail: str
     confidence: float
     badge_type: str
+    source: Optional[str] = None
+    cry_likelihood: Optional[float] = None
+    peak_likelihood: Optional[float] = None
+    confidence_type: Optional[str] = None
+    signal_quality: Optional[str] = None
 
 
 class VideoAnalysisRequest(BaseModel):
