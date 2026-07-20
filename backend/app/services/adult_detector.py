@@ -6,6 +6,12 @@ from app.models.schemas import EventDetection
 
 PERSON_CLASS_ID = 0
 
+# Loading a YOLO model (deserializing weights, then the first inference's
+# lazy backend warmup) costs tens of seconds. AdultDetector is constructed
+# fresh per video in the processing pipeline, so without this cache every
+# single upload paid that cost again instead of once per server process.
+_MODEL_CACHE: dict = {}
+
 
 class AdultDetector:
     """Detect person presence in sampled video frames and emit adult events."""
@@ -26,6 +32,11 @@ class AdultDetector:
         if self._model is not None:
             return self._model
 
+        cached_model = _MODEL_CACHE.get(self.model_path)
+        if cached_model is not None:
+            self._model = cached_model
+            return self._model
+
         try:
             from ultralytics import YOLO
         except ImportError as error:
@@ -35,6 +46,7 @@ class AdultDetector:
             ) from error
 
         self._model = YOLO(self.model_path)
+        _MODEL_CACHE[self.model_path] = self._model
         return self._model
 
     def detect_adults(
