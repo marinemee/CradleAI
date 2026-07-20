@@ -23,9 +23,7 @@ const state = {
 document.addEventListener('DOMContentLoaded', () => {
   cacheElements();
   setupUploadControls();
-  setupEventListeners();
   setupNavControls();
-  loadAlertRules();
   if (!resumeLastAnalysis()) {
     showUploadStage();
   }
@@ -56,6 +54,11 @@ function setupNavControls() {
   });
 
   state.reportsNavLink?.addEventListener('click', (event) => {
+    event.preventDefault();
+    showReportsStage();
+  });
+
+  document.getElementById('viewAllReportsLink')?.addEventListener('click', (event) => {
     event.preventDefault();
     showReportsStage();
   });
@@ -111,72 +114,6 @@ function setupDropzone(dropzone) {
       await handleVideoUpload(file);
     }
   });
-}
-
-function setupEventListeners() {
-  document.querySelectorAll('.threshold input[type=range]').forEach((range) => {
-    const label = range.parentElement.querySelector('.threshold-val');
-    range.addEventListener('input', () => {
-      label.textContent = range.value + 's';
-    });
-    range.addEventListener('change', saveAlertRules);
-  });
-
-  document.querySelectorAll('.switch input[type=checkbox]').forEach((checkbox) => {
-    checkbox.addEventListener('change', saveAlertRules);
-  });
-}
-
-function readAlertRulesFromDom() {
-  return Array.from(document.querySelectorAll('.rule-row[data-rule-type]')).map((row) => {
-    const range = row.querySelector('.threshold input[type=range]');
-    return {
-      rule_type: row.dataset.ruleType,
-      enabled: row.querySelector('.switch input[type=checkbox]')?.checked ?? true,
-      threshold: range ? Number(range.value) : null,
-      description: row.querySelector('.rule-desc')?.textContent || '',
-    };
-  });
-}
-
-function applyAlertRulesToDom(rules) {
-  rules.forEach((rule) => {
-    const row = document.querySelector(`.rule-row[data-rule-type="${rule.rule_type}"]`);
-    if (!row) return;
-
-    const checkbox = row.querySelector('.switch input[type=checkbox]');
-    if (checkbox) checkbox.checked = Boolean(rule.enabled);
-
-    const range = row.querySelector('.threshold input[type=range]');
-    if (range && rule.threshold !== null && rule.threshold !== undefined) {
-      range.value = rule.threshold;
-      const label = row.querySelector('.threshold-val');
-      if (label) label.textContent = `${rule.threshold}s`;
-    }
-  });
-}
-
-async function loadAlertRules() {
-  try {
-    const response = await api.getAlertRules();
-    const rules = response.rules || [];
-    if (rules.length > 0) {
-      applyAlertRulesToDom(rules);
-    } else {
-      // Nothing saved yet: seed the backend with the defaults shown in the UI.
-      await api.updateAlertRules(readAlertRulesFromDom());
-    }
-  } catch (error) {
-    console.error('Failed to load alert rules:', error);
-  }
-}
-
-async function saveAlertRules() {
-  try {
-    await api.updateAlertRules(readAlertRulesFromDom());
-  } catch (error) {
-    console.error('Failed to save alert rules:', error);
-  }
 }
 
 const ACCEPTED_EXTENSIONS = ['.mp4', '.mov'];
@@ -262,9 +199,11 @@ async function showAnalysisResults() {
 
     updateStatsCards(analysis.stats);
     updateTimeline(analysis.timeline);
-    updateSummary(analysis.summary, analysis.key_insights);
+    updateSummary(analysis.summary, analysis.key_insights, analysis.generated_at);
     updateSleepScore(analysis.sleep_quality_score);
     updateSourceFile(analysis.filename, analysis.upload_date);
+    updateTimelineDuration(analysis.duration_seconds);
+    loadRecentNights();
 
     showDashboardStage();
   } catch (error) {
@@ -492,22 +431,93 @@ function getTimelineVisualType(eventType) {
   return visualTypeByEvent[eventType] || 'sleep';
 }
 
-function updateSummary(summary, keyInsights) {
+function updateSummary(summary, keyInsights, generatedAt) {
   const summaryEl = document.querySelector('.summary-text');
-  if (!summaryEl || !summary) return;
+  if (summaryEl) {
+    summaryEl.textContent = summary || 'No summary available for this analysis.';
+    if (summary && Array.isArray(keyInsights) && keyInsights.length) {
+      summaryEl.textContent += ` Key insights: ${keyInsights.join('; ')}.`;
+    }
+  }
 
-  summaryEl.textContent = summary;
-  if (Array.isArray(keyInsights) && keyInsights.length) {
-    summaryEl.textContent += ` Key insights: ${keyInsights.join('; ')}.`;
+  const generatedEl = document.getElementById('summaryGeneratedAt');
+  if (generatedEl) {
+    generatedEl.textContent = generatedAt
+      ? `Generated ${new Date(generatedAt).toLocaleString()}`
+      : '';
+  }
+}
+
+function updateTimelineDuration(durationSeconds) {
+  const el = document.getElementById('timelineDuration');
+  if (!el) return;
+
+  if (!durationSeconds || durationSeconds <= 0) {
+    el.textContent = '';
+    return;
+  }
+
+  const totalMinutes = Math.round(durationSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  el.textContent = hours > 0 ? `${hours}h ${minutes}m recording` : `${minutes}m recording`;
+}
+
+async function loadRecentNights() {
+  const listEl = document.getElementById('recentNightsList');
+  if (!listEl) return;
+
+  try {
+    const response = await api.listVideos();
+    const videos = (response.videos || []).slice(0, 3);
+    if (!videos.length) {
+      listEl.innerHTML = '<div class="reports-empty">No previous uploads yet.</div>';
+      return;
+    }
+    listEl.innerHTML = videos
+      .map((video) => {
+        const date = video.upload_date ? new Date(video.upload_date).toLocaleDateString() : 'Unknown date';
+        const isCompleted = video.status === 'completed';
+        return `
+          <div class="report-row${isCompleted ? '' : ' disabled'}" data-video-id="${escapeHtml(video.video_id)}">
+            <div>
+              <div class="report-name">${escapeHtml(video.filename)}</div>
+              <div class="report-date">${escapeHtml(date)}</div>
+            </div>
+            <span class="report-status ${escapeHtml(video.status)}">${escapeHtml(video.status)}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.report-row').forEach((row) => {
+      row.addEventListener('click', () => openReportRow(row.dataset.videoId));
+    });
+  } catch (error) {
+    console.error('Failed to load recent nights:', error);
+    listEl.innerHTML = '<div class="reports-empty">Couldn\'t load recent nights.</div>';
   }
 }
 
 function updateSleepScore(score) {
-  if (score === undefined || score === null) return;
+  const captionEl = document.getElementById('scoreCaption');
+
+  if (score === undefined || score === null) {
+    if (captionEl) captionEl.textContent = '';
+    return;
+  }
 
   const scoreEl = document.querySelector('.sleep-score');
   if (scoreEl) {
     scoreEl.innerHTML = `${score}<span>/100</span>`;
+  }
+
+  if (captionEl) {
+    let caption;
+    if (score >= 85) caption = 'A calm, well-rested night.';
+    else if (score >= 65) caption = 'A fairly settled night.';
+    else caption = 'A rougher night than usual.';
+    captionEl.textContent = caption;
   }
 
   const scoreBar = document.querySelector('#dashboardStage .score-fill');
