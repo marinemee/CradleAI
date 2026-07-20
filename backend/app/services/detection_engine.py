@@ -1,5 +1,5 @@
 """Detection engine - orchestrates event detection and processing"""
-from typing import List
+from typing import List, Optional
 from app.models.schemas import EventDetection, TimelineItem
 from datetime import datetime, timedelta
 import json
@@ -43,18 +43,28 @@ class DetectionEngine:
         }
     
     @staticmethod
-    def build_timeline(events: List[EventDetection], start_time: str = "20:05") -> List[TimelineItem]:
-        """Convert events into formatted timeline for UI"""
+    def build_timeline(
+        events: List[EventDetection],
+        recording_start: Optional[datetime] = None,
+    ) -> List[TimelineItem]:
+        """Convert events into formatted timeline for UI.
+
+        ``recording_start`` is the video's real-world start time, when we
+        have it (from the file's container metadata). We often don't --
+        re-encoded or edited clips commonly strip that metadata -- so
+        without it we show elapsed time from the start of the recording
+        instead of fabricating a clock time. A fixed fake "8:05 PM start"
+        used to be assumed here regardless of when the video was actually
+        recorded or uploaded.
+        """
         timeline = []
-        
-        # Parse start time
-        start_hour, start_min = map(int, start_time.split(":"))
-        start_datetime = datetime.strptime(f"{start_hour:02d}:{start_min:02d}", "%H:%M")
-        
+
         for event in events:
-            event_datetime = start_datetime + timedelta(seconds=event.timestamp)
-            time_str = event_datetime.strftime("%H:%M")
-            
+            if recording_start is not None:
+                time_str = (recording_start + timedelta(seconds=event.timestamp)).strftime("%H:%M")
+            else:
+                time_str = DetectionEngine._format_elapsed(event.timestamp)
+
             # Map event type to labels and badges
             label_map = {
                 "cry": ("Crying started", "Crying", "bg-cry"),
@@ -85,5 +95,15 @@ class DetectionEngine:
                 cry_likelihood=event.cry_likelihood,
                 baby_state=event.baby_state,
             ))
-        
+
         return timeline
+
+    @staticmethod
+    def _format_elapsed(seconds: float) -> str:
+        """Format seconds-from-start-of-recording as H:MM:SS (or M:SS under an hour)."""
+        total = max(0, int(seconds))
+        hours, remainder = divmod(total, 3600)
+        minutes, secs = divmod(remainder, 60)
+        if hours:
+            return f"{hours}:{minutes:02d}:{secs:02d}"
+        return f"{minutes}:{secs:02d}"

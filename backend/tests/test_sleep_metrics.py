@@ -53,10 +53,10 @@ def test_calculate_statistics_ignores_events_without_duration():
 
 def test_build_timeline_orders_and_labels_events():
     events = [_event("movement", 60), _event("cry", 0, duration=30)]
-    timeline = DetectionEngine.build_timeline(events, start_time="20:00")
+    timeline = DetectionEngine.build_timeline(events)
 
     assert [item.event_type for item in timeline] == ["movement", "cry"]
-    assert timeline[0].time == "20:01"
+    assert timeline[0].time == "1:00"
     assert timeline[1].badge_type == "bg-cry"
     assert "Duration: 30.0s" in timeline[1].detail
 

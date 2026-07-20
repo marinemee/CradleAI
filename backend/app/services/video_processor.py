@@ -5,13 +5,42 @@ accurate timestamp (seconds into the video) to every frame at extraction
 time.
 """
 import base64
+import json
+import subprocess
 from dataclasses import dataclass
-from typing import List
+from datetime import datetime
+from typing import List, Optional
 
 import cv2
 import numpy as np
 
 from app.models.schemas import EventDetection
+
+
+def get_recording_start_time(video_path: str) -> Optional[datetime]:
+    """Best-effort real-world start time from the video file's own metadata.
+
+    Returns None if ffprobe is unavailable or the file has no
+    ``creation_time`` tag -- common for clips that have been re-encoded or
+    edited (e.g. run through an online video cutter), since that strips
+    container metadata. Callers should treat None as "we don't actually
+    know when this was recorded" and show elapsed time instead of
+    fabricating a clock time.
+    """
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", video_path],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        creation_time = json.loads(result.stdout).get("format", {}).get("tags", {}).get("creation_time")
+        if not creation_time:
+            return None
+        return datetime.fromisoformat(creation_time.replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        return None
 
 
 @dataclass
