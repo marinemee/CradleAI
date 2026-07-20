@@ -130,6 +130,11 @@ Get completed analysis (timeline, summary, stats).
 
 ## ⚠️ Alert Rules
 
+Backend only — not currently exposed in the UI. This product analyzes
+footage after the fact rather than monitoring live, so "notify me" rule
+toggles would imply a capability the app doesn't have; the endpoints
+remain available for a future live-monitoring mode.
+
 ### GET `/api/alert-rules`
 
 Get current alert configuration.
