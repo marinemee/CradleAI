@@ -36,7 +36,6 @@ if [ ! -f ".env" ]; then
     echo ""
     echo "Edit backend/.env and add:"
     echo "  GEMINI_API_KEY=your_key_here"
-    echo "  OPENAI_API_KEY=your_key_here"
     echo ""
 fi
 
@@ -52,7 +51,7 @@ echo "   Start with: cd frontend && python -m http.server 8001"
 echo ""
 
 echo "📋 Next steps:"
-echo "   1. Set API keys in backend/.env"
+echo "   1. Set GEMINI_API_KEY in backend/.env"
 echo "   2. In Terminal 1: cd backend && source venv/bin/activate && python app/main.py"
 echo "   3. In Terminal 2: cd frontend && python -m http.server 8001"
 echo "   4. Visit http://localhost:8001"

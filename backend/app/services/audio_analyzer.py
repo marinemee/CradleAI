@@ -2,8 +2,7 @@
 
 Approach for detect_crying():
   We don't have a reliable off-the-shelf "is this crying" classifier
-  available here (Whisper transcribes speech, it doesn't classify crying),
-      so we use an explainable acoustic classifier built from:
+  available here, so we use an explainable acoustic classifier built from:
 
     - Energy (RMS): crying is loud relative to the rest of the recording.
     - Pitch (fundamental frequency): infant cries typically sit around
