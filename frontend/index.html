@@ -30,10 +30,8 @@
       </div>
     </div>
     <nav>
-      <a href="#" class="active">Dashboard</a>
-      <a href="#">Timeline</a>
-      <a href="#">Alerts</a>
-      <a href="#">Reports</a>
+      <a href="#" id="dashboardNavLink" class="active">Dashboard</a>
+      <a href="#" id="reportsNavLink">Reports</a>
     </nav>
     <div class="status-pill" id="statusPill">
       <span class="status-dot" id="statusDot"></span>
@@ -83,6 +81,7 @@
       <div class="eyebrow">Latest upload</div>
       <h1>Last night, <em>decoded.</em></h1>
       <p class="hero-desc">Here's everything Cradle AI picked up from last night's nursery footage.</p>
+      <div class="source-file" id="sourceFile"></div>
       <div class="dropzone" id="dropzoneAgain">
         <div class="dz-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 4V16M12 4L7 9M12 4L17 9" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V17" stroke="#E4F3FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -202,7 +201,7 @@
           <div class="panel-sub">4 active</div>
         </div>
 
-        <div class="rule-row">
+        <div class="rule-row" data-rule-type="crying">
           <div>
             <div class="rule-name">Crying detected</div>
             <div class="rule-desc">Notify after sustained crying</div>
@@ -211,7 +210,7 @@
           <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
         </div>
 
-        <div class="rule-row">
+        <div class="rule-row" data-rule-type="movement">
           <div>
             <div class="rule-name">Excessive movement</div>
             <div class="rule-desc">Notify on repeated crib activity</div>
@@ -219,7 +218,7 @@
           <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
         </div>
 
-        <div class="rule-row">
+        <div class="rule-row" data-rule-type="adult">
           <div>
             <div class="rule-name">Adult entered room</div>
             <div class="rule-desc">Log every caregiver visit</div>
@@ -227,7 +226,7 @@
           <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
         </div>
 
-        <div class="rule-row">
+        <div class="rule-row" data-rule-type="awake_time">
           <div>
             <div class="rule-name">Baby awake past bedtime window</div>
             <div class="rule-desc">Notify if awake after 11 PM</div>
@@ -239,6 +238,28 @@
   </section>
 
   <footer>Cradle AI · by your team · night palette v1</footer>
+  </div>
+
+  <div id="reportsStage" style="display: none;">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">History</div>
+        <h1>Every night, <em>on record.</em></h1>
+        <p class="hero-desc">Every video you've uploaded, with a status and one click back to its analysis.</p>
+      </div>
+    </section>
+
+    <section class="main-grid single">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Past uploads</div>
+          <div class="panel-sub" id="reportsCount"></div>
+        </div>
+        <div id="reportsList"></div>
+      </div>
+    </section>
+
+    <footer>Cradle AI · by your team · night palette v1</footer>
   </div>
 </div>
 
