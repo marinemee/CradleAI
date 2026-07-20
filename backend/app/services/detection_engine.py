@@ -61,7 +61,10 @@ class DetectionEngine:
                 "movement": ("Movement detected", "Movement", "bg-move"),
                 "adult": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "adult_detected": ("Adult entered room", "Caregiver visit", "bg-adult"),
-                "sleep": ("Baby fell asleep", "Sleep", "bg-sleep"),
+                "caregiver_visit": ("Adult entered room", "Caregiver visit", "bg-adult"),
+                "wake_up": ("Baby woke up", "Wake-up", "bg-move"),
+                "restless": ("Restless movement", "Restless", "bg-move"),
+                "sleep": ("Baby asleep", "Sleep", "bg-sleep"),
             }
             
             label, badge_label, badge_class = label_map.get(event.event_type, ("Event", "Event", ""))

@@ -197,7 +197,11 @@ class OpenAIAnalyzer:
         return normalized_events
 
     def generate_summary(
-        self, events: List[EventDetection], stats: dict, audio_path: Optional[str] = None
+        self,
+        events: List[EventDetection],
+        stats: dict,
+        audio_path: Optional[str] = None,
+        insights: Optional[List[str]] = None,
     ) -> str:
         """Generate a parent-friendly night summary from detected events.
 
@@ -206,7 +210,7 @@ class OpenAIAnalyzer:
         detector statistics, so the pipeline always completes.
         """
         if not self._has_client():
-            return self._fallback_summary(stats)
+            return self._fallback_summary(stats, insights)
 
         event_lines = [
             f"- {event.event_type} at {event.timestamp:.0f}s"
@@ -214,13 +218,16 @@ class OpenAIAnalyzer:
             + (f" ({event.details})" if event.details else "")
             for event in events[:40]
         ]
+        insight_lines = [f"- {line}" for line in (insights or [])]
         prompt = (
             "You are Cradle AI, a warm, reassuring baby-monitor assistant. "
             "Write a 3-4 sentence summary of the baby's night for a tired parent. "
             "Be specific about counts and durations, stay factual to the data, and "
             "never give medical advice or diagnoses.\n\n"
             f"Night statistics: {json.dumps(stats)}\n"
-            "Detected events (seconds from start of recording):\n"
+            "Correlated insights from the analysis engine:\n"
+            + ("\n".join(insight_lines) if insight_lines else "- none")
+            + "\nDetected events (seconds from start of recording):\n"
             + ("\n".join(event_lines) if event_lines else "- none detected")
         )
 
@@ -231,13 +238,13 @@ class OpenAIAnalyzer:
                 max_output_tokens=300,
             )
             text = self._response_text(response).strip()
-            return text or self._fallback_summary(stats)
+            return text or self._fallback_summary(stats, insights)
         except Exception as error:
             print(f"GPT-5.6 summary failed; using detector summary: {error}")
-            return self._fallback_summary(stats)
+            return self._fallback_summary(stats, insights)
 
     @staticmethod
-    def _fallback_summary(stats: dict) -> str:
+    def _fallback_summary(stats: dict, insights: Optional[List[str]] = None) -> str:
         """Deterministic summary from detector statistics (no API needed)."""
         sleep_minutes = int(stats.get("total_sleep_minutes") or 0)
         hours, minutes = divmod(sleep_minutes, 60)
@@ -255,8 +262,10 @@ class OpenAIAnalyzer:
             if crying_episodes
             else "No crying detected"
         )
-        parts.append(f"{cry_text}, {wake_ups} movement event{'s' if wake_ups != 1 else ''}, "
+        parts.append(f"{cry_text}, {wake_ups} wake-up{'s' if wake_ups != 1 else ''}, "
                      f"and {visits} caregiver visit{'s' if visits != 1 else ''}.")
+        for line in (insights or [])[:2]:
+            parts.append(f"{line}.")
         parts.append("(Detector summary; GPT-5.6 narrative unavailable.)")
         return " ".join(parts)
 
@@ -264,11 +273,17 @@ class OpenAIAnalyzer:
         """Calculate a 0-100 sleep quality score from detected events."""
         score = 85
 
-        # Match both spellings each detector emits ("adult" from GPT vision,
-        # "adult_detected" from YOLO), mirroring DetectionEngine's handling.
+        # Match every spelling the detectors and the sleep interpreter emit,
+        # mirroring DetectionEngine's handling.
         cry_events = [e for e in events if e.event_type in {"cry", "crying_detected"}]
-        movement_events = [e for e in events if e.event_type in {"movement", "movement_detected"}]
-        adult_events = [e for e in events if e.event_type in {"adult", "adult_detected"}]
+        movement_events = [
+            e for e in events
+            if e.event_type in {"movement", "movement_detected", "wake_up", "restless"}
+        ]
+        adult_events = [
+            e for e in events
+            if e.event_type in {"adult", "adult_detected", "caregiver_visit"}
+        ]
 
         if len(cry_events) > 3:
             score -= 10

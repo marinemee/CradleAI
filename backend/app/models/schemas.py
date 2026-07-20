@@ -36,6 +36,7 @@ class VideoAnalysisResponse(BaseModel):
     status: str  # "processing", "completed", "error"
     timeline: Optional[List[TimelineItem]] = None
     summary: Optional[str] = None
+    key_insights: Optional[List[str]] = None
     stats: Optional[dict] = None
     sleep_quality_score: Optional[int] = None
     error: Optional[str] = None

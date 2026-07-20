@@ -4,6 +4,7 @@ A hackathon project that analyzes nursery video footage to detect crying, moveme
 
 > **Built for [OpenAI Build Week](https://openai.devpost.com/)** — track: *Apps for Your Life*.
 > Powered by **OpenAI GPT-5.6** (vision + language) and built with **Codex**.
+> Codex Session: `019f6a4a-a5e3-70d0-a562-577310890273`
 
 ---
 
@@ -91,9 +92,11 @@ cradleAI/
 │   │   │   └── routes.py     # API endpoints
 │   │   ├── services/
 │   │   │   ├── video_processor.py      # OpenCV
+│   │   │   ├── adult_detector.py       # YOLOv8 person detection
 │   │   │   ├── audio_analyzer.py       # librosa crying detection
 │   │   │   ├── openai_analyzer.py      # OpenAI GPT-5.6
-│   │   │   └── detection_engine.py     # Event logic
+│   │   │   ├── sleep_interpreter.py    # Signal fusion + night narrative
+│   │   │   └── detection_engine.py     # Event merge + timeline
 │   │   ├── models/
 │   │   │   ├── schemas.py        # Pydantic models
 │   │   │   └── db/
@@ -123,13 +126,14 @@ cradleAI/
 
 - ✅ **Video Upload** — Drag & drop interface with progress tracking
 - ✅ **Crying Detection** — Audio pitch/energy/timbre analysis, plus GPT-5.6 vision cues
-- ✅ **Movement Detection** — OpenCV frame analysis
+- ✅ **Movement Detection** — OpenCV frame analysis with noise filtering
 - ✅ **Adult Detection** — YOLOv8 person detection, plus GPT-5.6 vision
-- ✅ **Timeline Generation** — Chronological event list
-- 🔄 **AI Summary** — summary generation is still pending
-- ✅ **Sleep Quality Score** — 0-100 calculated from events
+- ✅ **Sleep Interpretation** — Fuses signals into caregiver visits, wake-ups vs restlessness, cry episodes, and sleep state (`sleep_interpreter.py`)
+- ✅ **Timeline Generation** — Chronological event list with correlated details ("responded 40s after crying began")
+- ✅ **AI Summary** — GPT-5.6 narrative with a deterministic detector fallback
+- ✅ **Sleep Quality Score** — 0-100 calculated from interpreted events
 - ✅ **Alert Rules** — Configurable thresholds
-- ✅ **Beautiful UI** — Night theme with starfield animation, staged upload/processing/dashboard flow
+- ✅ **Beautiful UI** — Night theme, staged upload/processing/dashboard flow
 
 ---
 

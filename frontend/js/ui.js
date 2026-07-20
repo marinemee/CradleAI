@@ -187,7 +187,7 @@ async function showAnalysisResults() {
 
     updateStatsCards(analysis.stats);
     updateTimeline(analysis.timeline);
-    updateSummary(analysis.summary);
+    updateSummary(analysis.summary, analysis.key_insights);
     updateSleepScore(analysis.sleep_quality_score);
 
     showDashboardStage();
@@ -300,20 +300,28 @@ function getTimelineVisualType(eventType) {
     adult: 'adult',
     adult_detected: 'adult',
     adult_presence: 'adult',
+    caregiver_visit: 'adult',
     cry: 'cry',
     crying_detected: 'cry',
+    crying_likelihood: 'cry',
     movement: 'move',
     movement_detected: 'move',
+    wake_up: 'move',
+    wake_up_likelihood: 'move',
+    restless: 'move',
     sleep: 'sleep',
   };
 
   return visualTypeByEvent[eventType] || 'sleep';
 }
 
-function updateSummary(summary) {
+function updateSummary(summary, keyInsights) {
   const summaryEl = document.querySelector('.summary-text');
-  if (summaryEl && summary) {
-    summaryEl.textContent = summary;
+  if (!summaryEl || !summary) return;
+
+  summaryEl.textContent = summary;
+  if (Array.isArray(keyInsights) && keyInsights.length) {
+    summaryEl.textContent += ` Key insights: ${keyInsights.join('; ')}.`;
   }
 }
 
