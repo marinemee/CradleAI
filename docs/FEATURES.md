@@ -11,9 +11,9 @@ Complete breakdown of MVP features, UI/UX design system, and future roadmap.
 | Feature | Status | Tech | Notes |
 |---------|--------|------|-------|
 | **Video Upload** | ✅ | HTML5 Drag & Drop | Max 500MB, MP4/MOV/AVI |
-| **Crying Detection** | 🔄 | Whisper + Gemini | Phrase analysis + audio ML |
-| **Movement Detection** | ✅ | OpenCV Frame Diff | Pixel change detection |
-| **Adult Detection** | 🔄 | Gemini Vision | Face/person identification |
+| **Crying Detection** | ✅ | FFmpeg + librosa | Audio acoustic cry-likelihood analysis |
+| **Movement Detection** | ✅ | OpenCV Motion Analysis | Movement episodes + wake likelihood |
+| **Adult Detection** | 🔄 | YOLO | Person detection for caregiver context |
 | **Sleep State** | ✅ | Heuristic | (Quiet + no movement) |
 
 ### ✅ Analysis & Output (Phase 2)
@@ -265,7 +265,7 @@ Nav → hidden
              ↓ (Backend processing)
   ┌──────────────────────────┐
   │ Extract frames (OpenCV)  │
-  │ Detect movement          │
+  │ Detect movement episodes │
   │ Send to Gemini Vision    │
   │ Extract & analyze audio  │
   │ Generate summary         │

@@ -58,7 +58,7 @@ Visit `http://localhost:8001`
      ↓         ↓         ↓
   Video   Audio      Gemini
   Proc.   Anal.       API
-  (OpenCV) (Whisper)  (Vision+LLM)
+  (OpenCV) (Acoustic) (Vision+LLM)
 ```
 
 ---
@@ -88,7 +88,7 @@ cradleAI/
 │   │   │   └── routes.py     # API endpoints
 │   │   ├── services/
 │   │   │   ├── video_processor.py      # OpenCV
-│   │   │   ├── audio_analyzer.py       # Whisper
+│   │   │   ├── audio_analyzer.py       # Acoustic cry likelihood
 │   │   │   ├── gemini_analyzer.py      # Gemini API
 │   │   │   └── detection_engine.py     # Event logic
 │   │   ├── models/
@@ -120,9 +120,9 @@ cradleAI/
 ## ✨ MVP Features
 
 - ✅ **Video Upload** — Drag & drop interface with progress tracking
-- ✅ **Crying Detection** — Whisper + Gemini vision analysis
-- ✅ **Movement Detection** — OpenCV frame analysis
-- ✅ **Adult Detection** — Gemini vision model
+- ✅ **Crying Detection** — Audio acoustic cry-likelihood analysis
+- ✅ **Movement Detection** — OpenCV movement episode analysis
+- ✅ **Adult Detection** — YOLO person detection for caregiver context
 - ✅ **Timeline Generation** — Chronological event list
 - ✅ **AI Summary** — Gemini-generated natural language insights
 - ✅ **Sleep Quality Score** — 0-100 calculated from events
@@ -135,7 +135,6 @@ cradleAI/
 
 ```bash
 GEMINI_API_KEY=your_key
-OPENAI_API_KEY=your_key
 DATABASE_URL=sqlite:///cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500

@@ -174,7 +174,9 @@ class DetectionEngine:
         cry_events = [e for e in events if e.event_type in {"cry", "crying_likelihood"}]
         movement_events = [e for e in events if e.event_type == "movement"]
         wake_events = [e for e in events if e.event_type == "wake_up_likelihood"]
-        caregiver_visits = [e for e in events if e.event_type == "caregiver_visit"]
+        caregiver_visits = [
+            e for e in events if e.event_type in {"caregiver_visit", "adult_detected", "adult"}
+        ]
 
         total_crying = sum(e.duration or 0 for e in cry_events)
         end_t = max((e.timestamp + (e.duration or 0.0) for e in events), default=0.0)
@@ -241,7 +243,7 @@ class DetectionEngine:
                 for e in events
             )
             following_cg = any(
-                e.event_type in {"caregiver_visit", "caregiver_entered"}
+                e.event_type in {"caregiver_visit", "caregiver_entered", "adult_detected", "adult"}
                 and 0 <= e.timestamp - cry.timestamp <= 90 for e in events
             )
             parts = [f"Cry episode at {cry.timestamp:.0f}s (likelihood {cry.cry_likelihood or 0:.2f})"]

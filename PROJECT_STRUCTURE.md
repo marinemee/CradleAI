@@ -15,7 +15,7 @@ cradleAI/
 │   │   ├── 📂 services/
 │   │   │   ├── __init__.py
 │   │   │   ├── video_processor.py       # OpenCV — extract frames, detect movement
-│   │   │   ├── audio_analyzer.py        # Whisper — crying detection
+│   │   │   ├── audio_analyzer.py        # Acoustic cry-likelihood analysis
 │   │   │   ├── gemini_analyzer.py       # Gemini API — vision + LLM
 │   │   │   └── detection_engine.py      # Merge events, build timeline, calculate stats
 │   │   │
@@ -85,10 +85,10 @@ Backend (FastAPI)
 Processing Pipeline
     ├─ Video Processor (OpenCV)
     │   └─ Extract frames → Detect movement
-    ├─ Audio Analyzer (Whisper)
-    │   └─ Extract audio → Detect crying
+    ├─ Audio Analyzer (Acoustic)
+    │   └─ Extract audio → Estimate cry likelihood
     ├─ Gemini Analyzer
-    │   ├─ Vision API → Detect crying, adult, sleep
+    │   ├─ Vision API → Detect sleep and movement context
     │   ├─ LLM → Generate summary
     │   └─ Calculate score
     └─ Detection Engine
@@ -136,8 +136,8 @@ Results returned to Frontend
 | **Frontend** | HTML5, CSS3, Vanilla JS | Beautiful UI with starfield theme |
 | **Backend Server** | FastAPI + Uvicorn | High-performance REST API |
 | **Video Processing** | OpenCV | Frame extraction, movement detection |
-| **Audio Analysis** | librosa, Whisper | Audio feature extraction, crying detection |
-| **AI/ML** | Gemini 1.5 Pro | Multi-modal analysis (vision + language) |
+| **Audio Analysis** | librosa, FFmpeg | Audio feature extraction, crying-likelihood detection |
+| **AI/ML** | Gemini | Multi-modal analysis (vision + language) |
 | **Database** | SQLite | Event storage, user config |
 | **Deployment** | Render (backend), Vercel (frontend) | Hosting |
 
@@ -146,7 +146,6 @@ Results returned to Frontend
 ```bash
 # backend/.env example:
 GEMINI_API_KEY=your_key_here
-OPENAI_API_KEY=optional
 DATABASE_URL=sqlite:///./cradle_ai.db
 UPLOAD_DIR=./uploads
 MAX_VIDEO_SIZE_MB=500

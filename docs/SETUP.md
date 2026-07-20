@@ -11,7 +11,6 @@ Complete walkthrough from zero to functional prototype in ~30 minutes.
 - **Git** (for version control)
 - **API Keys**:
   - Google Gemini (`https://ai.google.dev`)
-  - OpenAI (optional, for Whisper backup)
 
 ---
 
@@ -56,7 +55,6 @@ pip install -r requirements.txt
 # - OpenCV (video processing)
 # - librosa (audio features)
 # - google-generativeai (Gemini API)
-# - openai (Whisper + GPT fallback)
 ```
 
 ❗ **Note**: Depending on your system, some packages (OpenCV, librosa) may require additional dependencies:
@@ -88,7 +86,6 @@ code .env  # VS Code
 **Required:**
 ```
 GEMINI_API_KEY=your_actual_key_here
-OPENAI_API_KEY=sk-...  (optional)
 DATABASE_URL=sqlite:///./cradle_ai.db
 CORS_ORIGINS=http://localhost:3000,http://localhost:8000
 ```
@@ -302,7 +299,7 @@ curl http://localhost:8000/api/videos
 ## 🎯 What's Next
 
 1. **Implement Gemini calls** in `app/services/gemini_analyzer.py`
-2. **Connect Whisper API** in `app/services/audio_analyzer.py`
+2. **Tune acoustic cry-likelihood analysis** in `app/services/audio_analyzer.py`
 3. **Populate mock data** with real detections
 4. **Style improvements** — enhance UI animations
 5. **Mobile responsivity** — test on phones
