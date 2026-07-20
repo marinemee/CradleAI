@@ -137,6 +137,10 @@ async def get_analysis(video_id: str, db: Session = Depends(get_db)):
             "crying_episodes": analysis.crying_episodes,
             "crying_total_minutes": analysis.crying_total_minutes,
             "wake_ups": analysis.wake_ups,
+            "movement_episodes": len([
+                event for event in (analysis.events or [])
+                if event.get("event_type") == "movement"
+            ]),
             "caregiver_visits": analysis.caregiver_visits,
         },
         sleep_quality_score=analysis.sleep_quality_score
@@ -171,7 +175,7 @@ async def list_videos(db: Session = Depends(get_db)):
 
 # ==================== BACKGROUND TASK ====================
 
-async def process_video_task(video_id: str, file_path: str):
+def process_video_task(video_id: str, file_path: str):
     """Background task that processes the video after upload."""
     db = SessionLocal()
     try:
@@ -211,10 +215,15 @@ async def process_video_task(video_id: str, file_path: str):
         # Detect movement in frames
         movement_events = video_processor.detect_movement(result)   # Pass result object
         try:
+            adult_frame_stride = max(
+                1,
+                len(result.frames) // max(settings.ADULT_DETECTION_MAX_FRAMES, 1),
+            )
+            adult_frames = result.frames[::adult_frame_stride]
             adult_events = adult_detector.detect_adults(
-                [frame.image for frame in result.frames],
+                [frame.image for frame in adult_frames],
                 fps,
-                frame_sample_rate=result.sample_rate,
+                frame_sample_rate=result.sample_rate * adult_frame_stride,
             )
         except Exception as error:
             # Caregiver context enhances the narrative but is not required for
