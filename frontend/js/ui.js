@@ -279,35 +279,41 @@ function setActiveNav(link) {
   state.reportsNavLink?.classList.toggle('active', link === state.reportsNavLink);
 }
 
+function setDisplay(el, value) {
+  if (el) el.style.display = value;
+}
+
 function showUploadStage() {
   clearExistingPoll();
   currentVideoId = null;
   localStorage.removeItem('cradle:lastVideoId');
-  state.uploadStage.style.display = 'block';
-  state.processingStage.style.display = 'none';
-  state.dashboardStage.style.display = 'none';
-  state.reportsStage.style.display = 'none';
+  setDisplay(state.uploadStage, 'block');
+  setDisplay(state.processingStage, 'none');
+  setDisplay(state.dashboardStage, 'none');
+  setDisplay(state.reportsStage, 'none');
   setActiveNav(state.dashboardNavLink);
   setStatus('No video uploaded yet', 'idle');
   resetProcessingSteps();
 }
 
 function showProcessingStage(message, percent) {
-  state.uploadStage.style.display = 'none';
-  state.processingStage.style.display = 'block';
-  state.dashboardStage.style.display = 'none';
-  state.reportsStage.style.display = 'none';
+  setDisplay(state.uploadStage, 'none');
+  setDisplay(state.processingStage, 'block');
+  setDisplay(state.dashboardStage, 'none');
+  setDisplay(state.reportsStage, 'none');
   setActiveNav(state.dashboardNavLink);
 
-  state.processingSub.textContent = message;
-  state.processingFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  if (state.processingSub) state.processingSub.textContent = message;
+  if (state.processingFill) {
+    state.processingFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  }
 }
 
 function showDashboardStage() {
-  state.uploadStage.style.display = 'none';
-  state.processingStage.style.display = 'none';
-  state.dashboardStage.style.display = 'block';
-  state.reportsStage.style.display = 'none';
+  setDisplay(state.uploadStage, 'none');
+  setDisplay(state.processingStage, 'none');
+  setDisplay(state.dashboardStage, 'block');
+  setDisplay(state.reportsStage, 'none');
   setActiveNav(state.dashboardNavLink);
   setStatus('Last night processed', 'adult');
   markProcessingStep(4);
@@ -315,10 +321,10 @@ function showDashboardStage() {
 
 async function showReportsStage() {
   clearExistingPoll();
-  state.uploadStage.style.display = 'none';
-  state.processingStage.style.display = 'none';
-  state.dashboardStage.style.display = 'none';
-  state.reportsStage.style.display = 'block';
+  setDisplay(state.uploadStage, 'none');
+  setDisplay(state.processingStage, 'none');
+  setDisplay(state.dashboardStage, 'none');
+  setDisplay(state.reportsStage, 'block');
   setActiveNav(state.reportsNavLink);
 
   const listEl = document.getElementById('reportsList');
@@ -511,7 +517,8 @@ function updateSleepScore(score) {
 }
 
 function setStatus(text, type) {
-  state.statusText.textContent = text;
+  if (state.statusText) state.statusText.textContent = text;
+  if (!state.statusDot) return;
 
   const colors = {
     idle: ['rgba(228, 243, 252, 0.3)', 'none'],
