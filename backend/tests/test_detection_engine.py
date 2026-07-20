@@ -48,10 +48,22 @@ def test_build_timeline_preserves_sorted_event_order():
         [EventDetection(timestamp=75.0, event_type="cry", confidence=0.8)],
     ])
 
-    timeline = DetectionEngine.build_timeline(events, start_time="20:05")
+    # No real-world recording start time known: shows elapsed time from the
+    # start of the recording rather than a fabricated clock time.
+    timeline = DetectionEngine.build_timeline(events)
 
     assert [item.event_type for item in timeline] == ["adult_detected", "cry", "movement"]
-    assert [item.time for item in timeline] == ["20:05", "20:06", "20:07"]
+    assert [item.time for item in timeline] == ["0:30", "1:15", "2:00"]
+
+
+def test_build_timeline_uses_real_recording_start_when_known():
+    from datetime import datetime
+
+    events = [EventDetection(timestamp=90.0, event_type="movement", confidence=0.7)]
+
+    timeline = DetectionEngine.build_timeline(events, recording_start=datetime(2026, 7, 20, 20, 5))
+
+    assert timeline[0].time == "20:06"
 
 
 def test_calculate_statistics_counts_adult_detected_as_caregiver_visit():

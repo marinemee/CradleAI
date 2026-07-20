@@ -18,7 +18,7 @@ from app.services.audio_analyzer import AudioAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.services.openai_analyzer import OpenAIAnalyzer
 from app.services.sleep_interpreter import SleepInterpreter
-from app.services.video_processor import VideoProcessor
+from app.services.video_processor import VideoProcessor, get_recording_start_time
 from app.config import settings
 
 router = APIRouter(prefix="/api", tags=["analysis"])
@@ -307,7 +307,8 @@ def process_video_task(video_id: str, file_path: str):
             all_events, result.duration_seconds
         )
         stats = interpretation.stats
-        timeline = detection_engine.build_timeline(interpretation.timeline_events)
+        recording_start = get_recording_start_time(file_path)
+        timeline = detection_engine.build_timeline(interpretation.timeline_events, recording_start)
 
         summary = openai_analyzer.generate_summary(
             interpretation.timeline_events, stats, insights=interpretation.insights
