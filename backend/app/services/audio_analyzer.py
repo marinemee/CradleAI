@@ -1,22 +1,11 @@
 """Audio analysis service - extract audio and detect infant crying.
 
-Approach for detect_crying():
-  We don't have a reliable off-the-shelf "is this crying" classifier
-  available here (Whisper transcribes speech, it doesn't classify crying),
-      so we use an explainable acoustic classifier built from:
-
-    - Energy (RMS): crying is loud relative to the rest of the recording.
-    - Pitch (fundamental frequency): infant cries typically sit around
-      250-650 Hz -- noticeably higher-pitched than most background/room
-      noise or adult speech.
-    - Spectral centroid: crying has a bright/harsh timbre (energy
-      concentrated at higher frequencies), which shows up as a high
-      spectral centroid.
-
-  A short window only counts as "crying" if all three line up at once,
-  and only a *sustained* run of such windows (>= MIN_CRY_DURATION) becomes
-  a reported event -- this filters out brief spikes like a single loud
-  click or a short high-pitched creak.
+Classifier stack (in order of gating):
+  1. Silence / constant-noise gate  (RMS + amplitude variation)
+  2. Speech-vs-cry discriminator    (voiced-frame ratio, pitch stability)
+  3. Harmonic-to-noise ratio gate   (rejects fans, hum, clicks)
+  4. Cry-likelihood score           (pitch band, brightness, MFCC delta)
+  5. Segment gate                   (>=1.0s sustained, >=60% voiced windows)
 """
 import os
 from typing import List
@@ -24,35 +13,28 @@ from typing import List
 from app.models.schemas import EventDetection
 
 
-# Infant-cry acoustic profile (tuned to be a reasonable general default;
-# adjust if you have real nursery recordings to calibrate against).
 CRY_PITCH_MIN_HZ = 250.0
 CRY_PITCH_MAX_HZ = 650.0
 CRY_CENTROID_MIN_HZ = 1000.0
-MIN_CRY_DURATION_SECONDS = 0.5
-CRY_WINDOW_SECONDS = 2.0
-CRY_HOP_SECONDS = 1.0
+MIN_CRY_DURATION_SECONDS = 1.0
+CRY_WINDOW_SECONDS = 1.5
+CRY_HOP_SECONDS = 0.5
 SILENCE_RMS_THRESHOLD = 0.003
 CONSTANT_NOISE_VARIATION_THRESHOLD = 0.15
-SMOOTHING_ALPHA = 0.8
+SMOOTHING_ALPHA = 0.7
+
+# New: speech vs cry discriminator thresholds
+MIN_VOICED_FRAME_RATIO = 0.55       # cries are voiced almost continuously
+MAX_PITCH_CV_FOR_CRY = 0.35         # cry pitch is more stable than speech
+MIN_HNR_DB = 6.0                    # reject fan/hum/click; cry is harmonic
+MIN_VOICED_WINDOWS_IN_SEGMENT = 0.60
 
 
 class AudioAnalyzer:
-    """Handles audio extraction and crying detection."""
-
     def extract_audio(self, video_path: str) -> str:
-        """Extract audio track from video. Returns the output .wav path, or
-        '' if extraction failed."""
         import subprocess
-
         audio_path = video_path.replace(".mp4", ".wav").replace(".mov", ".wav")
-
-        cmd = [
-            "ffmpeg", "-y", "-i", video_path,
-            "-vn", "-ac", "1", "-ar", "16000",
-            audio_path,
-        ]
-
+        cmd = ["ffmpeg", "-y", "-i", video_path, "-vn", "-ac", "1", "-ar", "16000", audio_path]
         try:
             subprocess.run(cmd, capture_output=True, check=True, timeout=300)
             return audio_path
@@ -60,262 +42,171 @@ class AudioAnalyzer:
             print(f"Error extracting audio: {e}")
             return ""
 
-    def detect_crying(
-        self,
-        audio_path: str,
-        window_seconds: float = CRY_WINDOW_SECONDS,
-        hop_seconds: float = CRY_HOP_SECONDS,
-    ) -> List[EventDetection]:
-        """
-        Detect crying segments in an audio file.
-
-        Slides a window across the audio, scores each window on pitch/
-        energy/timbre, merges consecutive "crying-like" windows into
-        continuous segments, and returns one EventDetection per segment
-        with an accurate start timestamp and duration.
-        """
+    def detect_crying(self, audio_path: str,
+                      window_seconds: float = CRY_WINDOW_SECONDS,
+                      hop_seconds: float = CRY_HOP_SECONDS) -> List[EventDetection]:
         if not audio_path or not os.path.exists(audio_path):
             return []
-
         try:
             import librosa
             import numpy as np
         except ImportError:
             print("librosa not installed - skipping crying detection")
             return []
-
         try:
             y, sr = librosa.load(audio_path, sr=None)
         except Exception as e:
-            print(f"Error loading audio for crying detection: {e}")
+            print(f"Error loading audio: {e}")
             return []
-
         if y is None or len(y) == 0:
             return []
 
         frame_length = max(1, int(window_seconds * sr))
         hop_length = max(1, int(hop_seconds * sr))
-
         windows = []
         start = 0
-        num_samples = len(y)
 
-        while start < num_samples:
-            end = min(start + frame_length, num_samples)
+        while start < len(y):
+            end = min(start + frame_length, len(y))
             segment = y[start:end]
-
-            # Skip a trailing scrap shorter than ~0.2s -- too short to score meaningfully
-            if len(segment) < sr * 0.2:
+            if len(segment) < sr * 0.3:
                 break
 
             rms_values = librosa.feature.rms(y=segment)[0]
             rms = float(np.mean(rms_values))
-            rms_std = float(np.std(rms_values))
-            amplitude_variation = float(np.std(np.abs(segment)) / (np.mean(np.abs(segment)) + 1e-8))
+            amp_var = float(np.std(np.abs(segment)) / (np.mean(np.abs(segment)) + 1e-8))
 
+            # Pitch track (per-frame f0). Voiced = pitch found in cry band.
             try:
                 f0 = librosa.yin(segment, fmin=80, fmax=1000, sr=sr)
-                valid_f0 = f0[f0 > 0]
-                pitch = float(np.mean(valid_f0)) if len(valid_f0) > 0 else 0.0
-                pitch_std = float(np.std(valid_f0)) if len(valid_f0) > 0 else 0.0
-                pitch_max = float(np.max(valid_f0)) if len(valid_f0) > 0 else 0.0
-                pitch_range = float(np.ptp(valid_f0)) if len(valid_f0) > 0 else 0.0
+                voiced_mask = (f0 >= CRY_PITCH_MIN_HZ) & (f0 <= CRY_PITCH_MAX_HZ)
+                voiced_ratio = float(np.mean(voiced_mask))
+                voiced_f0 = f0[voiced_mask]
+                pitch_mean = float(np.mean(voiced_f0)) if voiced_f0.size else 0.0
+                pitch_cv = (float(np.std(voiced_f0)) / pitch_mean) if pitch_mean > 0 else 1.0
+                pitch_std = float(np.std(voiced_f0)) if voiced_f0.size else 0.0
             except Exception:
-                pitch = 0.0
-                pitch_std = 0.0
-                pitch_max = 0.0
-                pitch_range = 0.0
+                voiced_ratio = pitch_mean = pitch_std = 0.0
+                pitch_cv = 1.0
+
+            # Harmonic-to-noise ratio via HPSS
+            try:
+                harmonic, percussive = librosa.effects.hpss(segment)
+                h_energy = float(np.mean(harmonic ** 2)) + 1e-10
+                p_energy = float(np.mean(percussive ** 2)) + 1e-10
+                hnr_db = 10.0 * np.log10(h_energy / p_energy)
+            except Exception:
+                hnr_db = 0.0
 
             try:
                 centroid = float(np.mean(librosa.feature.spectral_centroid(y=segment, sr=sr)))
                 rolloff = float(np.mean(librosa.feature.spectral_rolloff(y=segment, sr=sr)))
-                bandwidth = float(np.mean(librosa.feature.spectral_bandwidth(y=segment, sr=sr)))
             except Exception:
-                centroid = 0.0
-                rolloff = 0.0
-                bandwidth = 0.0
+                centroid = rolloff = 0.0
 
             try:
                 mfcc = librosa.feature.mfcc(y=segment, sr=sr, n_mfcc=13)
-                mfcc_mean = np.mean(mfcc, axis=1).tolist()
-                mfcc_std = np.std(mfcc, axis=1).tolist()
                 mfcc_delta = float(np.mean(np.abs(librosa.feature.delta(mfcc))))
             except Exception:
-                mfcc_mean = []
-                mfcc_std = []
                 mfcc_delta = 0.0
 
             windows.append({
-                "start": start / sr,
-                "end": end / sr,
-                "rms": rms,
-                "rms_std": rms_std,
-                "pitch": pitch,
-                "pitch_std": pitch_std,
-                "pitch_max": pitch_max,
-                "pitch_range": pitch_range,
-                "centroid": centroid,
-                "rolloff": rolloff,
-                "bandwidth": bandwidth,
-                "mfcc_mean": mfcc_mean,
-                "mfcc_std": mfcc_std,
-                "mfcc_delta": mfcc_delta,
-                "amplitude_variation": amplitude_variation,
+                "start": start / sr, "end": end / sr,
+                "rms": rms, "amp_var": amp_var,
+                "voiced_ratio": voiced_ratio,
+                "pitch": pitch_mean, "pitch_cv": pitch_cv, "pitch_std": pitch_std,
+                "hnr_db": hnr_db,
+                "centroid": centroid, "rolloff": rolloff, "mfcc_delta": mfcc_delta,
             })
-
             start += hop_length
 
         if not windows:
             return []
 
-        # Energy threshold relative to THIS clip, so it adapts to different
-        # microphones/recording levels instead of relying on one hardcoded
-        # absolute loudness.
-        all_energies = [w["rms"] for w in windows]
-        energy_threshold = float(np.percentile(all_energies, 75)) if len(all_energies) > 1 else all_energies[0]
-        energy_threshold = max(energy_threshold, 1e-4)
+        import numpy as np
+        energies = [w["rms"] for w in windows]
+        energy_threshold = max(float(np.percentile(energies, 75)) if len(energies) > 1 else energies[0], 1e-4)
 
-        previous_likelihood = 0.0
+        prev = 0.0
         for w in windows:
             w.update(self.assess_window(w, energy_threshold))
-            w["smoothed_likelihood"] = round(
-                SMOOTHING_ALPHA * w["cry_likelihood"]
-                + (1 - SMOOTHING_ALPHA) * previous_likelihood,
-                3,
-            )
-            w["is_cry"] = (
-                w["signal_quality"] == "possible_cry"
-                and w["smoothed_likelihood"] >= 0.7
-            )
-            previous_likelihood = w["smoothed_likelihood"]
+            w["smoothed_likelihood"] = round(SMOOTHING_ALPHA * w["cry_likelihood"] + (1 - SMOOTHING_ALPHA) * prev, 3)
+            w["is_cry"] = w["signal_quality"] == "possible_cry" and w["smoothed_likelihood"] >= 0.70
+            prev = w["smoothed_likelihood"]
 
-        return self._merge_windows_into_events(windows, energy_threshold)
+        return self._merge_windows_into_events(windows)
 
     @staticmethod
-    def assess_window(window: dict, energy_threshold: float) -> dict:
-        """Classify signal quality before estimating cry likelihood.
-
-        This is intentionally a transparent rule-based assessment, not a
-        calibrated ML probability model.
-        """
-        rms = window["rms"]
+    def assess_window(w: dict, energy_threshold: float) -> dict:
+        rms = w["rms"]
         if rms < max(SILENCE_RMS_THRESHOLD, energy_threshold * 0.08):
             return {"signal_quality": "silence", "cry_likelihood": 0.0, "is_cry": False}
-
-        if window.get("amplitude_variation", 1.0) < CONSTANT_NOISE_VARIATION_THRESHOLD:
+        if w["amp_var"] < CONSTANT_NOISE_VARIATION_THRESHOLD:
             return {"signal_quality": "background_noise", "cry_likelihood": 0.0, "is_cry": False}
-
-        pitch = window["pitch"]
-        if 80.0 <= pitch < CRY_PITCH_MIN_HZ and window["centroid"] < 3000.0:
-            return {"signal_quality": "human_voice_like", "cry_likelihood": 0.0, "is_cry": False}
+        if w["hnr_db"] < MIN_HNR_DB:
+            return {"signal_quality": "non_harmonic_noise", "cry_likelihood": 0.0, "is_cry": False}
+        # Speech vs cry: speech has lower voiced-ratio + unstable pitch, and pitch<250Hz for adults.
+        if w["voiced_ratio"] < MIN_VOICED_FRAME_RATIO or w["pitch_cv"] > MAX_PITCH_CV_FOR_CRY:
+            return {"signal_quality": "speech_like", "cry_likelihood": 0.0, "is_cry": False}
+        if w["pitch"] < CRY_PITCH_MIN_HZ or w["pitch"] > CRY_PITCH_MAX_HZ:
+            return {"signal_quality": "out_of_cry_band", "cry_likelihood": 0.0, "is_cry": False}
 
         energy_score = min(1.0, rms / (energy_threshold * 1.5))
-        pitch_score = 1.0 if CRY_PITCH_MIN_HZ <= pitch <= CRY_PITCH_MAX_HZ else 0.0
-        brightness_score = min(1.0, window["centroid"] / (CRY_CENTROID_MIN_HZ * 1.5))
-        pitch_variation_score = min(1.0, window.get("pitch_std", 0.0) / 80.0)
-        rolloff_score = min(1.0, window.get("rolloff", 0.0) / 3000.0)
-        timbre_score = min(1.0, window.get("mfcc_delta", 0.0) / 15.0)
-        cry_likelihood = (
-            0.30 * energy_score
-            + 0.30 * pitch_score
-            + 0.15 * pitch_variation_score
-            + 0.10 * brightness_score
-            + 0.10 * rolloff_score
-            + 0.05 * timbre_score
-        )
-        return {
-            "signal_quality": "possible_cry",
-            "cry_likelihood": round(cry_likelihood, 3),
-            "is_cry": cry_likelihood >= 0.7,
-        }
+        pitch_score = 1.0
+        brightness_score = min(1.0, w["centroid"] / (CRY_CENTROID_MIN_HZ * 1.5))
+        rolloff_score = min(1.0, w["rolloff"] / 3000.0)
+        timbre_score = min(1.0, w["mfcc_delta"] / 15.0)
+        voiced_score = min(1.0, w["voiced_ratio"])
+        likelihood = (0.25 * energy_score + 0.25 * pitch_score + 0.20 * voiced_score
+                      + 0.15 * brightness_score + 0.10 * rolloff_score + 0.05 * timbre_score)
+        return {"signal_quality": "possible_cry", "cry_likelihood": round(likelihood, 3),
+                "is_cry": likelihood >= 0.70}
 
     @staticmethod
-    def _merge_windows_into_events(windows: list, energy_threshold: float) -> List[EventDetection]:
-        """Merge consecutive crying-flagged windows into single events with
-        accurate start timestamps and durations."""
-        events: List[EventDetection] = []
-        segment_start = None
-        segment_windows: list = []
+    def _merge_windows_into_events(windows: list) -> List[EventDetection]:
+        events, seg_start, seg = [], None, []
 
-        def flush(end_time: float):
-            nonlocal segment_start, segment_windows
-            if segment_start is None or not segment_windows:
+        def flush(end_time):
+            nonlocal seg_start, seg
+            if seg_start is None or not seg:
                 return
-            duration = end_time - segment_start
-            if duration >= MIN_CRY_DURATION_SECONDS:
-                cry_likelihood = sum(w["smoothed_likelihood"] for w in segment_windows) / len(segment_windows)
-                peak_likelihood = max(w["smoothed_likelihood"] for w in segment_windows)
-                events.append(
-                    EventDetection(
-                        timestamp=round(segment_start, 2),
-                        event_type="crying_likelihood",
-                        # Kept for the shared timeline schema; do not present this
-                        # as a calibrated probability in the UI.
-                        confidence=round(float(cry_likelihood), 2),
-                        duration=round(duration, 2),
-                        details=(
-                            "Audio cry likelihood from energy, pitch variation, spectral, "
-                            f"and MFCC features · Peak likelihood: {peak_likelihood:.2f}"
-                        ),
-                        source="audio_acoustic_analyzer",
-                        cry_likelihood=round(float(cry_likelihood), 2),
-                        peak_likelihood=round(float(peak_likelihood), 2),
-                        confidence_type="heuristic_score",
-                        signal_quality="possible_cry",
-                    )
-                )
-            segment_start = None
-            segment_windows = []
+            duration = end_time - seg_start
+            voiced_frac = sum(1 for w in seg if w["voiced_ratio"] >= MIN_VOICED_FRAME_RATIO) / len(seg)
+            if duration >= MIN_CRY_DURATION_SECONDS and voiced_frac >= MIN_VOICED_WINDOWS_IN_SEGMENT:
+                mean_like = sum(w["smoothed_likelihood"] for w in seg) / len(seg)
+                peak_like = max(w["smoothed_likelihood"] for w in seg)
+                events.append(EventDetection(
+                    timestamp=round(seg_start, 2),
+                    event_type="crying_likelihood",
+                    confidence=round(float(mean_like), 2),
+                    duration=round(duration, 2),
+                    details=(f"Sustained cry: {voiced_frac*100:.0f}% voiced windows, "
+                             f"peak likelihood {peak_like:.2f}"),
+                    source="audio_acoustic_analyzer",
+                    cry_likelihood=round(float(mean_like), 2),
+                    peak_likelihood=round(float(peak_like), 2),
+                    confidence_type="heuristic_score",
+                    signal_quality="possible_cry",
+                ))
+            seg_start, seg = None, []
 
         for w in windows:
             if w["is_cry"]:
-                if segment_start is None:
-                    segment_start = w["start"]
-                segment_windows.append(w)
+                if seg_start is None:
+                    seg_start = w["start"]
+                seg.append(w)
             else:
                 flush(w["start"])
-
         flush(windows[-1]["end"])
         return events
 
-    def get_audio_features(self, audio_path: str) -> dict:
-        """
-        Extract audio features (pitch, energy, frequency)
-        using librosa
-        """
-        try:
-            import librosa
-            y, sr = librosa.load(audio_path, sr=None)
-
-            # Extract features
-            mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
-            energy = librosa.feature.rms(y=y)
-            spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr)
-
-            return {
-                "mfcc": mfcc.mean(axis=1).tolist(),
-                "energy": energy.mean(),
-                "spectral_centroid": spectral_centroid.mean()
-            }
-        except ImportError:
-            print("librosa not installed - skipping audio features")
-            return {}
-
 
 def to_crying_event_payload(event: EventDetection) -> dict:
-    """
-    Convert an internal EventDetection (float seconds,
-    event_type="crying_likelihood")
-    into the API/ticket-required output shape:
-
-        {"timestamp": "00:03:20", "event_type": "crying_likelihood", "cry_likelihood": 0.88}
-    """
-    total_seconds = max(0, int(round(event.timestamp)))
-    hours, remainder = divmod(total_seconds, 3600)
-    minutes, seconds = divmod(remainder, 60)
-
+    total = max(0, int(round(event.timestamp)))
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
     return {
-        "timestamp": f"{hours:02d}:{minutes:02d}:{seconds:02d}",
+        "timestamp": f"{h:02d}:{m:02d}:{s:02d}",
         "event_type": "crying_likelihood",
         "cry_likelihood": event.cry_likelihood,
         "confidence_type": event.confidence_type,
