@@ -242,7 +242,7 @@ def process_video_task(video_id: str, file_path: str):
 
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
         openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
-        audio_analyzer = AudioAnalyzer(openai_api_key=settings.OPENAI_API_KEY)
+        audio_analyzer = AudioAnalyzer()
         adult_detector = AdultDetector(
             model_path=settings.ADULT_DETECTOR_MODEL,
             confidence_threshold=settings.ADULT_CONFIDENCE_THRESHOLD,

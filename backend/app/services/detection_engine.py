@@ -79,7 +79,11 @@ class DetectionEngine:
                 label=label,
                 detail=detail,
                 confidence=event.confidence,
-                badge_type=badge_class
+                badge_type=badge_class,
+                source=event.source,
+                movement_intensity=event.movement_intensity,
+                cry_likelihood=event.cry_likelihood,
+                baby_state=event.baby_state,
             ))
         
         return timeline

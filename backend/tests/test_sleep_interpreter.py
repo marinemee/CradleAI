@@ -52,6 +52,19 @@ def test_sustained_movement_cluster_is_a_wake_up():
     assert result.stats["total_sleep_minutes"] < NIGHT / 60
 
 
+def test_single_long_episode_is_a_wake_up_on_its_own():
+    # video_processor now emits one well-formed episode per sustained burst
+    # (not many raw frame events), so a single 25s episode is itself
+    # sufficient evidence of a wake-up, without needing 3+ separate bursts.
+    long_episode = EventDetection(
+        timestamp=7200, event_type="movement", confidence=0.6, duration=25.0
+    )
+    result = interpret([long_episode])
+
+    assert result.stats["wake_ups"] == 1
+    assert result.stats["restless_events"] == 0
+
+
 def test_single_movement_with_crying_is_a_wake_up():
     # Movement is weak evidence alone but crying corroborates the wake-up.
     result = interpret([_movement(7200), _cry(7220, duration=90)])
@@ -107,6 +120,39 @@ def test_low_confidence_cry_with_movement_nearby_is_kept():
         _movement(5010),
     ])
     assert result.stats["crying_episodes"] == 1
+
+
+def test_moderate_intensity_movement_episode_is_not_dropped_as_unreliable():
+    # video_processor's episode confidence is average intensity, not
+    # detection certainty: a real, already-gated episode can legitimately
+    # score well under the interpreter's LOW_CONFIDENCE floor. Regression
+    # test for a bug caught by live end-to-end testing, not unit tests
+    # (every other test here happens to use confidence >= 0.7): a real 15s
+    # motion episode scoring 0.31 average intensity was silently dropped
+    # before this fix, producing an empty timeline for a video with
+    # obvious, sustained motion.
+    episode = EventDetection(
+        timestamp=7200,
+        event_type="movement",
+        confidence=0.31,
+        duration=15.0,
+        confidence_type="heuristic_score",
+    )
+    result = interpret([episode])
+    assert result.stats["wake_ups"] + result.stats["restless_events"] == 1
+    assert len(result.timeline_events) == 1
+
+
+def test_single_episode_spanning_wake_threshold_is_a_wake_up_even_alone():
+    episode = EventDetection(
+        timestamp=7200,
+        event_type="movement",
+        confidence=0.31,
+        duration=25.0,
+        confidence_type="heuristic_score",
+    )
+    result = interpret([episode])
+    assert result.stats["wake_ups"] == 1
 
 
 def test_sleep_resume_event_emitted_after_wake():

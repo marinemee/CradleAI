@@ -187,6 +187,18 @@ class SleepInterpreter:
             if event.confidence >= LOW_CONFIDENCE:
                 kept.append(event)
                 continue
+            if event.confidence_type == "heuristic_score":
+                # This event's own detector (video_processor's episode
+                # builder, audio_analyzer's smoothed likelihood) already
+                # applied its own internal threshold before ever emitting
+                # it. Its "confidence" here reports intensity/likelihood,
+                # not detection certainty, so re-gating it on an unrelated
+                # confidence floor would drop real detections (confirmed:
+                # a genuine 15s movement episode scored 0.27-0.4 average
+                # intensity here, well under LOW_CONFIDENCE, and was being
+                # silently dropped before this check was added).
+                kept.append(event)
+                continue
             corroborated = any(
                 other is not event
                 and modality(other) != modality(event)
@@ -205,9 +217,15 @@ class SleepInterpreter:
     ) -> Tuple[List[_Episode], List[_Episode]]:
         wake, restless = [], []
         for cluster in clusters:
+            # Sustained means EITHER a single episode already spans long
+            # enough on its own (video_processor's episode builder produces
+            # accurate durations, so this is meaningful evidence by itself),
+            # OR several distinct bursts were grouped together, which is its
+            # own form of sustained activity even if none individually ran
+            # the full span.
             sustained = (
-                cluster.count >= WAKE_MIN_MOVEMENTS
-                and cluster.span >= WAKE_MIN_SPAN_SECONDS
+                cluster.span >= WAKE_MIN_SPAN_SECONDS
+                or cluster.count >= WAKE_MIN_MOVEMENTS
             )
             cry_nearby = self._overlapping_episode(
                 cluster, cry_episodes, CORROBORATION_WINDOW_SECONDS
