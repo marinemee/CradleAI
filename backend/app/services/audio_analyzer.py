@@ -31,7 +31,12 @@ CRY_PITCH_MAX_HZ = 650.0
 CRY_CENTROID_MIN_HZ = 1000.0
 MIN_CRY_DURATION_SECONDS = 0.5
 CRY_WINDOW_SECONDS = 2.0
-CRY_HOP_SECONDS = 1.0
+# Non-overlapping windows: half as many librosa feature-extraction calls
+# (pitch/spectral/MFCC) as a 1.0s hop, for the same classification quality,
+# since a single 2s window already clears MIN_CRY_DURATION_SECONDS on its
+# own and wake-up/visit reasoning downstream works in multi-second windows
+# anyway.
+CRY_HOP_SECONDS = 2.0
 SILENCE_RMS_THRESHOLD = 0.003
 CONSTANT_NOISE_VARIATION_THRESHOLD = 0.15
 SMOOTHING_ALPHA = 0.8
