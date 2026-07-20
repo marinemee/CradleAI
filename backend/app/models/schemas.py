@@ -12,6 +12,18 @@ class EventDetection(BaseModel):
     confidence: float  # 0.0 to 1.0
     duration: Optional[float] = None  # seconds (for cry/sleep)
     details: Optional[str] = None
+    # Optional richer signal metadata some detectors attach (audio_analyzer,
+    # video_processor's episode scoring). Not all events set these; consumers
+    # should treat every field here as advisory, not required.
+    source: Optional[str] = None
+    cry_likelihood: Optional[float] = None
+    peak_likelihood: Optional[float] = None
+    movement_intensity: Optional[float] = None
+    peak_movement: Optional[float] = None
+    wake_likelihood: Optional[float] = None
+    baby_state: Optional[str] = None
+    confidence_type: Optional[str] = None
+    signal_quality: Optional[str] = None
 
 
 class TimelineItem(BaseModel):
@@ -22,6 +34,10 @@ class TimelineItem(BaseModel):
     detail: str
     confidence: float
     badge_type: str
+    source: Optional[str] = None
+    movement_intensity: Optional[float] = None
+    cry_likelihood: Optional[float] = None
+    baby_state: Optional[str] = None
 
 
 class VideoAnalysisRequest(BaseModel):
@@ -36,6 +52,7 @@ class VideoAnalysisResponse(BaseModel):
     status: str  # "processing", "completed", "error"
     timeline: Optional[List[TimelineItem]] = None
     summary: Optional[str] = None
+    key_insights: Optional[List[str]] = None
     stats: Optional[dict] = None
     sleep_quality_score: Optional[int] = None
     error: Optional[str] = None

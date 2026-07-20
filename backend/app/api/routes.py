@@ -17,6 +17,7 @@ from app.services.adult_detector import AdultDetector
 from app.services.audio_analyzer import AudioAnalyzer
 from app.services.detection_engine import DetectionEngine
 from app.services.openai_analyzer import OpenAIAnalyzer
+from app.services.sleep_interpreter import SleepInterpreter
 from app.services.video_processor import VideoProcessor
 from app.config import settings
 
@@ -148,6 +149,7 @@ async def get_analysis(video_id: str, db: Session = Depends(get_db)):
         status="completed",
         timeline=analysis.events or [],
         summary=analysis.summary,
+        key_insights=analysis.key_insights or [],
         stats={
             "total_sleep_minutes": analysis.total_sleep_minutes,
             "crying_episodes": analysis.crying_episodes,
@@ -240,7 +242,7 @@ def process_video_task(video_id: str, file_path: str):
 
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
         openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
-        audio_analyzer = AudioAnalyzer(openai_api_key=settings.OPENAI_API_KEY)
+        audio_analyzer = AudioAnalyzer()
         adult_detector = AdultDetector(
             model_path=settings.ADULT_DETECTOR_MODEL,
             confidence_threshold=settings.ADULT_CONFIDENCE_THRESHOLD,
@@ -293,12 +295,19 @@ def process_video_task(video_id: str, file_path: str):
             vision_supplemental_events,
         ])
 
-        stats = detection_engine.calculate_statistics(all_events)
-        timeline = detection_engine.build_timeline(all_events)
+        # Interpret raw signals into a coherent story: caregiver visits,
+        # wake-ups vs restlessness, cry episodes, sleep state, insights.
+        interpretation = SleepInterpreter().interpret(
+            all_events, result.duration_seconds
+        )
+        stats = interpretation.stats
+        timeline = detection_engine.build_timeline(interpretation.timeline_events)
 
-        summary = openai_analyzer.generate_summary(all_events, stats)
+        summary = openai_analyzer.generate_summary(
+            interpretation.timeline_events, stats, insights=interpretation.insights
+        )
         sleep_quality = openai_analyzer.calculate_sleep_quality(
-            all_events, result.duration_seconds / 60
+            interpretation.timeline_events, result.duration_seconds / 60
         )
 
         analysis = Analysis(
@@ -310,6 +319,7 @@ def process_video_task(video_id: str, file_path: str):
             wake_ups=stats.get("wake_ups", 0),
             caregiver_visits=stats.get("caregiver_visits", 0),
             summary=summary,
+            key_insights=interpretation.insights,
             events=[item.model_dump() for item in timeline],
         )
 

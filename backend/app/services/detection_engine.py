@@ -61,7 +61,10 @@ class DetectionEngine:
                 "movement": ("Movement detected", "Movement", "bg-move"),
                 "adult": ("Adult entered room", "Caregiver visit", "bg-adult"),
                 "adult_detected": ("Adult entered room", "Caregiver visit", "bg-adult"),
-                "sleep": ("Baby fell asleep", "Sleep", "bg-sleep"),
+                "caregiver_visit": ("Adult entered room", "Caregiver visit", "bg-adult"),
+                "wake_up": ("Baby woke up", "Wake-up", "bg-move"),
+                "restless": ("Restless movement", "Restless", "bg-move"),
+                "sleep": ("Baby asleep", "Sleep", "bg-sleep"),
             }
             
             label, badge_label, badge_class = label_map.get(event.event_type, ("Event", "Event", ""))
@@ -76,7 +79,11 @@ class DetectionEngine:
                 label=label,
                 detail=detail,
                 confidence=event.confidence,
-                badge_type=badge_class
+                badge_type=badge_class,
+                source=event.source,
+                movement_intensity=event.movement_intensity,
+                cry_likelihood=event.cry_likelihood,
+                baby_state=event.baby_state,
             ))
         
         return timeline
