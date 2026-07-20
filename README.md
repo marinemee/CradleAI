@@ -98,10 +98,10 @@ cradleAI/
 │   │   │   ├── sleep_interpreter.py    # Signal fusion + night narrative
 │   │   │   └── detection_engine.py     # Event merge + timeline
 │   │   ├── models/
-│   │   │   ├── schemas.py        # Pydantic models
-│   │   │   └── db/
-│   │   │       ├── db.py         # SQLite
-│   │   │       └── models.py     # SQLAlchemy
+│   │   │   └── schemas.py        # Pydantic models
+│   │   └── database/
+│   │       ├── db.py             # SQLite
+│   │       └── models.py         # SQLAlchemy
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── run.sh
@@ -132,7 +132,7 @@ cradleAI/
 - ✅ **Timeline Generation** — Chronological event list with correlated details ("responded 40s after crying began")
 - ✅ **AI Summary** — GPT-5.6 narrative with a deterministic detector fallback
 - ✅ **Sleep Quality Score** — 0-100 calculated from interpreted events
-- ✅ **Alert Rules** — Configurable thresholds
+- ✅ **Night History** — Past uploads with status, click through to reload any analysis
 - ✅ **Beautiful UI** — Night theme, staged upload/processing/dashboard flow
 
 ---
@@ -207,7 +207,7 @@ We used **OpenAI Codex** as our primary development partner and **GPT-5.6** as t
 
 - **Where Codex accelerated us:** Codex implemented the GPT-5.6 vision integration (`analyze_video_frames` with strict JSON-schema output over sampled frames), connected the upload-to-analysis flow end to end (background processing with its own DB session, status polling, error surfacing), fixed the frontend API client so it runs in a plain browser, and hardened the upload pipeline (chunked streaming writes, size limits, cleanup on failure).
 - **Key decisions we made (not Codex):** the OpenAI-only architecture, the standard event schema shared by every detector, the multi-detector design (OpenCV movement + YOLOv8 adult presence + librosa audio crying + GPT-5.6 vision as a complementary signal), the night-timeline UX and staged upload flow, and the sleep-quality scoring model.
-- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled nursery frames and returns structured, confidence-scored events for adult presence, visible crying cues, and sleep state (`app/services/openai_analyzer.py`). These vision cues run alongside dedicated detectors — OpenCV frame-diff for movement, YOLOv8 for adult presence, and audio pitch/energy/timbre analysis for crying — merged into one timeline (`app/services/detection_engine.py`). The natural-language night summary remains tracked integration work before submission.
+- **How GPT-5.6 contributes to the product:** GPT-5.6 vision analyzes sampled nursery frames and returns structured, confidence-scored events for adult presence, visible crying cues, and sleep state (`app/services/openai_analyzer.py`). These vision cues run alongside dedicated detectors — OpenCV frame-diff for movement, YOLOv8 for adult presence, and audio pitch/energy/timbre analysis for crying — merged into one timeline (`app/services/detection_engine.py`), then reasoned over by `sleep_interpreter.py` into caregiver visits, wake-ups vs. restlessness, and correlated insights. GPT-5.6 also writes the final night summary from those interpreted events and stats; without an API key the app falls back to a deterministic summary built from the same data, so the pipeline degrades gracefully rather than failing.
 
 ---
 

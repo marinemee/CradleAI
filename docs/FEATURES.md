@@ -21,19 +21,18 @@ Complete breakdown of MVP features, UI/UX design system, and future roadmap.
 | Feature | Status | Tech | Notes |
 |---------|--------|------|-------|
 | **Timeline Generation** | ✅ | Detection Engine | Chronological events |
-| **AI Summary** | 🔄 | GPT-5.6 | Natural language narrative |
+| **AI Summary** | ✅ | GPT-5.6, deterministic fallback | Natural language narrative |
 | **Sleep Quality Score** | ✅ | Scoring Algorithm | 0-100 value |
-| **Statistics Dashboard** | ✅ | React/JS | Total sleep, episodes, visits |
+| **Statistics Dashboard** | ✅ | Vanilla JS | Total sleep, episodes, visits |
 | **Color-coded Events** | ✅ | CSS | 4 event types, 4 colors |
+| **Night History** | ✅ | `/api/videos` | Past uploads, click through to reload any analysis |
 
-### ✅ Configuration & Rules (Phase 3)
+### Configuration & Rules (Phase 3)
 
-| Feature | Status | Tech | Notes |
-|---------|--------|------|-------|
-| **Alert Rules (4 types)** | ✅ | Frontend Form | Crying, movement, adult, sleep |
-| **Configurable Thresholds** | ✅ | Range Sliders | 5-120 seconds for crying |
-| **Toggle Enable/Disable** | ✅ | Switch Component | Per-rule control |
-| **Persist to Backend** | 🔄 | SQLite | Save user preferences |
+`/api/alert-rules` exists in the backend but is intentionally not exposed in the
+UI: this product analyzes footage after the fact, so per-rule "notify me"
+toggles implied a live-monitoring capability the app doesn't have. Removed
+from the dashboard rather than ship a control that does nothing.
 
 ---
 
@@ -275,13 +274,12 @@ Nav → hidden
 │  • Timeline (events)        │
 │  • AI summary (prose)       │
 │  • Sleep quality score      │
-│  • Alert rules (config)     │
+│  • Recent nights (history)  │
 └────────────┬────────────────┘
              ↓
 ┌─────────────────────────────┐
-│  User adjusts alert rules   │
-│  Saves preferences          │
-│  (sends to /api/alert-rules)│
+│  User clicks a past night   │
+│  (fetches /api/analysis/id) │
 └─────────────────────────────┘
 ```
 
