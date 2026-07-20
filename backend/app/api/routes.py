@@ -193,7 +193,6 @@ def process_video_task(video_id: str, file_path: str):
         adult_detector = AdultDetector(
             model_path=settings.ADULT_DETECTOR_MODEL,
             confidence_threshold=settings.ADULT_CONFIDENCE_THRESHOLD,
-            cooldown_seconds=settings.ADULT_DETECTION_COOLDOWN_SECONDS,
         )
         detection_engine = DetectionEngine()
 

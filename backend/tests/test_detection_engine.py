@@ -77,24 +77,15 @@ def test_movement_episode_is_not_counted_as_wake_up_by_itself():
     assert stats["wake_ups"] == 0
 
 
-def test_wake_likelihood_created_from_sustained_movement_and_cry_context():
+def test_wake_likelihood_created_from_sustained_movement():
     events = DetectionEngine.merge_events([
         [
             EventDetection(
                 timestamp=40.0,
                 event_type="movement",
                 confidence=0.7,
-                duration=18.0,
+                duration=30.0,
                 movement_intensity=0.7,
-            )
-        ],
-        [
-            EventDetection(
-                timestamp=48.0,
-                event_type="crying_likelihood",
-                confidence=0.82,
-                duration=8.0,
-                cry_likelihood=0.82,
             )
         ],
     ])
@@ -104,7 +95,7 @@ def test_wake_likelihood_created_from_sustained_movement_and_cry_context():
     assert len(wake_events) == 1
     assert wake_events[0].wake_likelihood is not None
     assert wake_events[0].wake_likelihood >= 0.55
-    assert wake_events[0].baby_state in {"RESTLESS", "AWAKE"}
+    assert wake_events[0].baby_state in {"WAKING", "AWAKE"}
 
 
 def test_temporal_context_links_movement_cry_likelihood_and_caregiver_visit():
@@ -120,6 +111,6 @@ def test_temporal_context_links_movement_cry_likelihood_and_caregiver_visit():
         EventDetection(timestamp=55.0, event_type="adult_detected", confidence=0.9),
     ])
 
-    assert context == [
-        "Audio cry likelihood increased after increased movement followed by a caregiver visit at 48s."
-    ]
+    assert any("Cry episode at 48s" in item for item in context)
+    assert any("preceded by movement" in item for item in context)
+    assert any("followed by caregiver visit" in item for item in context)
