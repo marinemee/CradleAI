@@ -52,6 +52,8 @@ class VideoAnalysisResponse(BaseModel):
     status: str  # "processing", "completed", "error"
     filename: Optional[str] = None
     upload_date: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    generated_at: Optional[str] = None
     timeline: Optional[List[TimelineItem]] = None
     summary: Optional[str] = None
     key_insights: Optional[List[str]] = None

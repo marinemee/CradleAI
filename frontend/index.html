@@ -97,9 +97,9 @@
     <div class="night-card">
       <div>
         <div class="night-card-label">Sleep quality score</div>
-        <div class="sleep-score">78<span>/100</span></div>
+        <div class="sleep-score">--<span>/100</span></div>
         <div class="score-bar"><div class="score-fill"></div></div>
-        <div class="score-caption">Calmer than 6 of the last 7 nights</div>
+        <div class="score-caption" id="scoreCaption"></div>
       </div>
     </div>
   </section>
@@ -131,7 +131,7 @@
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title">Night timeline</div>
-        <div class="panel-sub">8:05 PM → 6:12 AM</div>
+        <div class="panel-sub" id="timelineDuration"></div>
       </div>
       <div class="timeline">
         <div class="t-item">
@@ -190,54 +190,22 @@
       <div class="panel">
         <div class="panel-head">
           <div class="panel-title">AI night summary</div>
-          <div class="panel-sub">Generated 6:14 AM</div>
+          <div class="panel-sub" id="summaryGeneratedAt"></div>
         </div>
-        <p class="summary-text">Overall a <strong>settled night</strong>. Baby slept <strong>7h 42m</strong> across two short wake windows. The 11:45 PM cry needed a visit and a 4-minute resettle; the 3:18 AM cry resolved on its own within 6 minutes with no crib exit. No prolonged distress and no missed alerts — movement and crying stayed within your configured thresholds all night.</p>
+        <p class="summary-text"></p>
       </div>
 
       <div class="panel">
         <div class="panel-head">
-          <div class="panel-title">Alert rules</div>
-          <div class="panel-sub">4 active</div>
+          <div class="panel-title">Recent nights</div>
+          <a href="#" id="viewAllReportsLink" class="panel-sub">View all →</a>
         </div>
-
-        <div class="rule-row" data-rule-type="crying">
-          <div>
-            <div class="rule-name">Crying detected</div>
-            <div class="rule-desc">Notify after sustained crying</div>
-            <div class="threshold"><input type="range" min="5" max="120" value="30"><span class="threshold-val">30s</span></div>
-          </div>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-        </div>
-
-        <div class="rule-row" data-rule-type="movement">
-          <div>
-            <div class="rule-name">Excessive movement</div>
-            <div class="rule-desc">Notify on repeated crib activity</div>
-          </div>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-        </div>
-
-        <div class="rule-row" data-rule-type="adult">
-          <div>
-            <div class="rule-name">Adult entered room</div>
-            <div class="rule-desc">Log every caregiver visit</div>
-          </div>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-        </div>
-
-        <div class="rule-row" data-rule-type="awake_time">
-          <div>
-            <div class="rule-name">Baby awake past bedtime window</div>
-            <div class="rule-desc">Notify if awake after 11 PM</div>
-          </div>
-          <label class="switch"><input type="checkbox"><span class="slider"></span></label>
-        </div>
+        <div id="recentNightsList"></div>
       </div>
     </div>
   </section>
 
-  <footer>Cradle AI · by your team · night palette v1</footer>
+  <footer>Cradle AI</footer>
   </div>
 
   <div id="reportsStage" style="display: none;">
@@ -259,7 +227,7 @@
       </div>
     </section>
 
-    <footer>Cradle AI · by your team · night palette v1</footer>
+    <footer>Cradle AI</footer>
   </div>
 </div>
 
