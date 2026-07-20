@@ -144,9 +144,13 @@ async def get_analysis(video_id: str, db: Session = Depends(get_db)):
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 
+    video = db.query(Video).filter(Video.id == video_id).first()
+
     return VideoAnalysisResponse(
         video_id=video_id,
         status="completed",
+        filename=video.filename if video else None,
+        upload_date=video.upload_date.isoformat() if video and video.upload_date else None,
         timeline=analysis.events or [],
         summary=analysis.summary,
         key_insights=analysis.key_insights or [],

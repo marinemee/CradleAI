@@ -10,17 +10,22 @@ const state = {
   uploadStage: null,
   processingStage: null,
   dashboardStage: null,
+  reportsStage: null,
   fileInput: null,
   statusDot: null,
   statusText: null,
   processingSub: null,
   processingFill: null,
+  dashboardNavLink: null,
+  reportsNavLink: null,
 };
 
 document.addEventListener('DOMContentLoaded', () => {
   cacheElements();
   setupUploadControls();
   setupEventListeners();
+  setupNavControls();
+  loadAlertRules();
   if (!resumeLastAnalysis()) {
     showUploadStage();
   }
@@ -30,11 +35,30 @@ function cacheElements() {
   state.uploadStage = document.getElementById('uploadStage');
   state.processingStage = document.getElementById('processingStage');
   state.dashboardStage = document.getElementById('dashboardStage');
+  state.reportsStage = document.getElementById('reportsStage');
   state.fileInput = document.getElementById('fileInput');
   state.statusDot = document.getElementById('statusDot');
   state.statusText = document.getElementById('statusText');
   state.processingSub = document.getElementById('processingSub');
   state.processingFill = document.getElementById('processingFill');
+  state.dashboardNavLink = document.getElementById('dashboardNavLink');
+  state.reportsNavLink = document.getElementById('reportsNavLink');
+}
+
+function setupNavControls() {
+  state.dashboardNavLink?.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (currentVideoId) {
+      showDashboardStage();
+    } else {
+      showUploadStage();
+    }
+  });
+
+  state.reportsNavLink?.addEventListener('click', (event) => {
+    event.preventDefault();
+    showReportsStage();
+  });
 }
 
 function setupUploadControls() {
@@ -95,13 +119,64 @@ function setupEventListeners() {
     range.addEventListener('input', () => {
       label.textContent = range.value + 's';
     });
+    range.addEventListener('change', saveAlertRules);
   });
 
   document.querySelectorAll('.switch input[type=checkbox]').forEach((checkbox) => {
-    checkbox.addEventListener('change', (event) => {
-      console.log('Alert rule toggled:', event.target.checked);
-    });
+    checkbox.addEventListener('change', saveAlertRules);
   });
+}
+
+function readAlertRulesFromDom() {
+  return Array.from(document.querySelectorAll('.rule-row[data-rule-type]')).map((row) => {
+    const range = row.querySelector('.threshold input[type=range]');
+    return {
+      rule_type: row.dataset.ruleType,
+      enabled: row.querySelector('.switch input[type=checkbox]')?.checked ?? true,
+      threshold: range ? Number(range.value) : null,
+      description: row.querySelector('.rule-desc')?.textContent || '',
+    };
+  });
+}
+
+function applyAlertRulesToDom(rules) {
+  rules.forEach((rule) => {
+    const row = document.querySelector(`.rule-row[data-rule-type="${rule.rule_type}"]`);
+    if (!row) return;
+
+    const checkbox = row.querySelector('.switch input[type=checkbox]');
+    if (checkbox) checkbox.checked = Boolean(rule.enabled);
+
+    const range = row.querySelector('.threshold input[type=range]');
+    if (range && rule.threshold !== null && rule.threshold !== undefined) {
+      range.value = rule.threshold;
+      const label = row.querySelector('.threshold-val');
+      if (label) label.textContent = `${rule.threshold}s`;
+    }
+  });
+}
+
+async function loadAlertRules() {
+  try {
+    const response = await api.getAlertRules();
+    const rules = response.rules || [];
+    if (rules.length > 0) {
+      applyAlertRulesToDom(rules);
+    } else {
+      // Nothing saved yet: seed the backend with the defaults shown in the UI.
+      await api.updateAlertRules(readAlertRulesFromDom());
+    }
+  } catch (error) {
+    console.error('Failed to load alert rules:', error);
+  }
+}
+
+async function saveAlertRules() {
+  try {
+    await api.updateAlertRules(readAlertRulesFromDom());
+  } catch (error) {
+    console.error('Failed to save alert rules:', error);
+  }
 }
 
 const ACCEPTED_EXTENSIONS = ['.mp4', '.mov'];
@@ -189,6 +264,7 @@ async function showAnalysisResults() {
     updateTimeline(analysis.timeline);
     updateSummary(analysis.summary, analysis.key_insights);
     updateSleepScore(analysis.sleep_quality_score);
+    updateSourceFile(analysis.filename, analysis.upload_date);
 
     showDashboardStage();
   } catch (error) {
@@ -198,6 +274,11 @@ async function showAnalysisResults() {
   }
 }
 
+function setActiveNav(link) {
+  state.dashboardNavLink?.classList.toggle('active', link === state.dashboardNavLink);
+  state.reportsNavLink?.classList.toggle('active', link === state.reportsNavLink);
+}
+
 function showUploadStage() {
   clearExistingPoll();
   currentVideoId = null;
@@ -205,6 +286,8 @@ function showUploadStage() {
   state.uploadStage.style.display = 'block';
   state.processingStage.style.display = 'none';
   state.dashboardStage.style.display = 'none';
+  state.reportsStage.style.display = 'none';
+  setActiveNav(state.dashboardNavLink);
   setStatus('No video uploaded yet', 'idle');
   resetProcessingSteps();
 }
@@ -213,6 +296,8 @@ function showProcessingStage(message, percent) {
   state.uploadStage.style.display = 'none';
   state.processingStage.style.display = 'block';
   state.dashboardStage.style.display = 'none';
+  state.reportsStage.style.display = 'none';
+  setActiveNav(state.dashboardNavLink);
 
   state.processingSub.textContent = message;
   state.processingFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
@@ -222,8 +307,94 @@ function showDashboardStage() {
   state.uploadStage.style.display = 'none';
   state.processingStage.style.display = 'none';
   state.dashboardStage.style.display = 'block';
+  state.reportsStage.style.display = 'none';
+  setActiveNav(state.dashboardNavLink);
   setStatus('Last night processed', 'adult');
   markProcessingStep(4);
+}
+
+async function showReportsStage() {
+  clearExistingPoll();
+  state.uploadStage.style.display = 'none';
+  state.processingStage.style.display = 'none';
+  state.dashboardStage.style.display = 'none';
+  state.reportsStage.style.display = 'block';
+  setActiveNav(state.reportsNavLink);
+
+  const listEl = document.getElementById('reportsList');
+  const countEl = document.getElementById('reportsCount');
+  if (listEl) listEl.innerHTML = '<div class="reports-empty">Loading...</div>';
+
+  try {
+    const response = await api.listVideos();
+    const videos = response.videos || [];
+    if (countEl) countEl.textContent = `${videos.length} upload${videos.length === 1 ? '' : 's'}`;
+    renderReportsList(videos);
+  } catch (error) {
+    console.error('Failed to load past uploads:', error);
+    if (listEl) listEl.innerHTML = '<div class="reports-empty">Couldn\'t load past uploads.</div>';
+  }
+}
+
+function renderReportsList(videos) {
+  const listEl = document.getElementById('reportsList');
+  if (!listEl) return;
+
+  if (!videos.length) {
+    listEl.innerHTML = '<div class="reports-empty">No videos uploaded yet.</div>';
+    return;
+  }
+
+  listEl.innerHTML = videos
+    .map((video) => {
+      const date = video.upload_date ? new Date(video.upload_date).toLocaleString() : 'Unknown date';
+      const isCompleted = video.status === 'completed';
+      return `
+        <div class="report-row${isCompleted ? '' : ' disabled'}" data-video-id="${escapeHtml(video.video_id)}">
+          <div>
+            <div class="report-name">${escapeHtml(video.filename)}</div>
+            <div class="report-date">${escapeHtml(date)}</div>
+          </div>
+          <span class="report-status ${escapeHtml(video.status)}">${escapeHtml(video.status)}</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  listEl.querySelectorAll('.report-row').forEach((row) => {
+    row.addEventListener('click', () => openReportRow(row.dataset.videoId));
+  });
+}
+
+async function openReportRow(videoId) {
+  try {
+    const status = await api.getUploadStatus(videoId);
+    if (status.status === 'completed') {
+      currentVideoId = videoId;
+      localStorage.setItem('cradle:lastVideoId', videoId);
+      await showAnalysisResults();
+    } else if (status.status === 'error') {
+      showToast(`This video failed to process: ${status.current_step || 'unknown error'}`, { type: 'error' });
+    } else {
+      showToast('Still processing - check back shortly.', { type: 'info' });
+    }
+  } catch (error) {
+    console.error('Failed to open past upload:', error);
+    showError('Could not load that video.');
+  }
+}
+
+function updateSourceFile(filename, uploadDate) {
+  const el = document.getElementById('sourceFile');
+  if (!el) return;
+
+  if (!filename) {
+    el.textContent = '';
+    return;
+  }
+
+  const dateText = uploadDate ? ` · uploaded ${new Date(uploadDate).toLocaleString()}` : '';
+  el.textContent = `Analyzed: ${filename}${dateText}`;
 }
 
 function markProcessingStep(activeIndex) {
