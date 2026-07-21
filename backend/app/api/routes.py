@@ -35,7 +35,10 @@ PROGRESS_BY_STATUS = {
 }
 CURRENT_STEP_BY_STATUS = {
     "queued": "Waiting to process",
-    "processing": "Analyzing video frames with GPT-5.6",
+    # Fallback only: process_video_task sets video.current_step to the real
+    # pipeline stage almost immediately, so this is a brief safety net, not
+    # what most polls will actually see.
+    "processing": "Starting analysis",
     "completed": "Analysis complete",
 }
 
@@ -121,17 +124,24 @@ async def get_upload_status(video_id: str, db: Session = Depends(get_db)):
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
 
-    current_step = (
-        video.error_message
-        if video.processing_status == "error" and video.error_message
-        else CURRENT_STEP_BY_STATUS.get(video.processing_status, video.processing_status)
-    )
+    if video.processing_status == "error" and video.error_message:
+        current_step = video.error_message
+    elif video.processing_status == "processing" and video.current_step:
+        # Real per-video stage, set live as process_video_task runs.
+        current_step = video.current_step
+    else:
+        current_step = CURRENT_STEP_BY_STATUS.get(video.processing_status, video.processing_status)
+
+    if video.processing_status == "processing" and video.progress_percent:
+        progress_percent = video.progress_percent
+    else:
+        progress_percent = PROGRESS_BY_STATUS.get(video.processing_status, 0)
 
     return UploadProgressResponse(
         video_id=video_id,
         filename=video.filename,
         status=video.processing_status,
-        progress_percent=PROGRESS_BY_STATUS.get(video.processing_status, 0),
+        progress_percent=progress_percent,
         current_step=current_step,
     )
 
@@ -243,8 +253,14 @@ def process_video_task(video_id: str, file_path: str):
         video = db.query(Video).filter(Video.id == video_id).first()
         if not video:
             raise ValueError(f"Video record not found: {video_id}")
+
+        def set_progress(step: str, percent: int) -> None:
+            video.current_step = step
+            video.progress_percent = percent
+            db.commit()
+
         video.processing_status = "processing"
-        db.commit()
+        set_progress("Extracting audio and sampled frames", 10)
 
         video_processor = VideoProcessor(frame_sample_rate=settings.FRAME_SAMPLE_RATE)
         openai_analyzer = OpenAIAnalyzer(api_key=settings.OPENAI_API_KEY)
@@ -262,9 +278,11 @@ def process_video_task(video_id: str, file_path: str):
         db.commit()
 
         # Movement detection: OpenCV frame-diff events.
+        set_progress("Analyzing movement (OpenCV optical flow)", 25)
         movement_events = video_processor.detect_movement(result)
 
         # Adult detection: YOLO person detection on the same sampled frames.
+        set_progress("Detecting caregiver presence (YOLOv8)", 40)
         try:
             adult_events = adult_detector.detect_adults(
                 [frame.image for frame in result.frames],
@@ -278,10 +296,12 @@ def process_video_task(video_id: str, file_path: str):
             adult_events = []
 
         # Crying detection: real audio-based pitch/energy/timbre analysis.
+        set_progress("Analyzing audio for crying (librosa)", 55)
         audio_path = audio_analyzer.extract_audio(file_path)
         audio_cry_events = audio_analyzer.detect_crying(audio_path) if audio_path else []
 
         # GPT-5.6 vision: complementary crying/adult/sleep cues from frames.
+        set_progress("Cross-checking frames with GPT-5.6 vision", 70)
         frame_images = video_processor.get_base64_frames_for_ai(result)
         vision_events = openai_analyzer.analyze_video_frames(
             frame_images,
@@ -303,6 +323,7 @@ def process_video_task(video_id: str, file_path: str):
 
         # Interpret raw signals into a coherent story: caregiver visits,
         # wake-ups vs restlessness, cry episodes, sleep state, insights.
+        set_progress("Interpreting sleep patterns", 85)
         interpretation = SleepInterpreter().interpret(
             all_events, result.duration_seconds
         )
@@ -310,6 +331,7 @@ def process_video_task(video_id: str, file_path: str):
         recording_start = get_recording_start_time(file_path)
         timeline = detection_engine.build_timeline(interpretation.timeline_events, recording_start)
 
+        set_progress("Writing summary with GPT-5.6", 95)
         summary = openai_analyzer.generate_summary(
             interpretation.timeline_events, stats, insights=interpretation.insights
         )

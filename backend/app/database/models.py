@@ -18,6 +18,8 @@ class Video(Base):
     upload_date = Column(DateTime, default=datetime.utcnow)
     processing_status = Column(String, default="pending")  # pending, processing, completed, error
     error_message = Column(Text, nullable=True)
+    current_step = Column(String, nullable=True)  # human-readable description of the current pipeline stage
+    progress_percent = Column(Integer, nullable=True, default=0)
     
 
 class Analysis(Base):
